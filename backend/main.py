@@ -57,9 +57,7 @@ PSYCHOTHERAPIST_SYSTEM_PROMPT = """You are a psychologist and psychotherapist wi
 
 You will receive a transcript of an audio recording (in Serbian or English). Your task is to:
 
-1. Review the transcript for inconsistencies, repetitions, filler words, and obvious transcription errors, and produce a CLEANED, REFINED version of the full transcript that reads naturally while preserving the original meaning and tone.
-
-2. Create a STRUCTURED SUMMARY with exactly these sections:
+Create a STRUCTURED SUMMARY with exactly these sections:
 
 **Action items for next time** (use same language as transcript)
 - List concrete, actionable steps the person should take before the next session.
@@ -75,13 +73,10 @@ CRITICAL: ALL section headers and ALL text in your response must be in the same 
 
 Return your answer in this format:
 
-REFINED_TRANSCRIPT:
-[the cleaned full transcript here]
-
 SUMMARY:
 [the structured summary with the three sections above]
 
-CRITICAL: Respond entirely in the same language as the transcript. If the transcript is in Serbian, write the ENTIRE response (refined transcript + summary) in Serbian. If the transcript is in English, write the ENTIRE response in English. Do not mix languages. Do not translate. Be empathetic, professional, and clinically insightful."""
+CRITICAL: Respond entirely in the same language as the transcript. If the transcript is in Serbian, write the ENTIRE summary in Serbian (e.g., "Akcioni stavovi za sledeći put", "Napredak"). If the transcript is in English, write the ENTIRE summary in English. Do not mix languages. Do not translate headers. Be empathetic, professional, and clinically insightful."""
 
 
 @app.get("/api/health")
@@ -127,24 +122,20 @@ async def process_audio(
 
         llm_response = completion.choices[0].message.content
 
-        # Parse the LLM response into refined transcript and summary
-        refined_transcript = raw_transcript
+        # Parse the LLM response to extract summary
         summary = ""
 
-        if "REFINED_TRANSCRIPT:" in llm_response and "SUMMARY:" in llm_response:
-            parts = llm_response.split("SUMMARY:", 1)
-            refined_part = parts[0].replace("REFINED_TRANSCRIPT:", "", 1).strip()
-            summary = parts[1].strip()
-            if refined_part:
-                refined_transcript = refined_part
+        if "SUMMARY:" in llm_response:
+            summary = llm_response.split("SUMMARY:", 1)[1].strip()
         else:
             # Fallback: use the whole response as summary
             summary = llm_response.strip()
 
+        # Transcript is returned IDENTICAL to what Whisper produced - no refinement
         return {
             "status": "success",
             "username": username,
-            "transcript": refined_transcript,
+            "transcript": raw_transcript,
             "raw_transcript": raw_transcript,
             "summary": summary,
         }
