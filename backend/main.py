@@ -1,0 +1,161 @@
+import os
+import shutil
+import tempfile
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, status
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi.middleware.cors import CORSMiddleware
+from dotenv import load_dotenv
+from groq import Groq
+
+# Load environment variables from .env in the same directory as this file
+env_path = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(dotenv_path=env_path)
+
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+STT_MODEL = os.getenv("STT_MODEL", "whisper-large-v3-turbo")
+LLM_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
+
+if not GROQ_API_KEY:
+    raise RuntimeError("GROQ_API_KEY not found in environment")
+
+app = FastAPI(title="Audio Psy - Serbian/English Transcription API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+security = HTTPBasic()
+
+# Hardcoded credentials as requested
+USERNAME = "kat"
+PASSWORD = "Individuacij4"
+
+
+def authenticate(credentials: HTTPBasicCredentials = Depends(security)):
+    correct_username = (credentials.username == USERNAME)
+    correct_password = (credentials.password == PASSWORD)
+    if not (correct_username and correct_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid username or password",
+            headers={"WWW-Authenticate": "Basic"},
+        )
+    return credentials.username
+
+
+client = Groq(api_key=GROQ_API_KEY)
+
+
+PSYCHOTHERAPIST_SYSTEM_PROMPT = """You are a psychologist and psychotherapist with 25 years of experience and a sharp eye for important details.
+
+You will receive a transcript of an audio recording (in Serbian or English). Your task is to:
+
+1. Review the transcript for inconsistencies, repetitions, filler words, and obvious transcription errors, and produce a CLEANED, REFINED version of the full transcript that reads naturally while preserving the original meaning and tone.
+
+2. Create a STRUCTURED SUMMARY with exactly these sections:
+
+**Action items for next time**
+- List concrete, actionable steps the person should take before the next session.
+
+**Top 3 things to remember - most important**
+- Exactly 3 bullet points of the most critical insights or takeaways from this session.
+
+**Progress made**
+- Describe what progress has been made since the previous session (or since the start if this is the first).
+- Use subsections if there are multiple areas of progress (e.g., Emotional progress, Behavioral progress, Cognitive progress, Relational progress).
+
+Return your answer in this format:
+
+REFINED_TRANSCRIPT:
+[the cleaned full transcript here]
+
+SUMMARY:
+[the structured summary with the three sections above]
+
+Write in the same language as the transcript (Serbian or English). Be empathetic, professional, and clinically insightful."""
+
+
+@app.get("/api/health")
+async def health():
+    return {"status": "ok"}
+
+
+@app.post("/api/process")
+async def process_audio(
+    file: UploadFile = File(...),
+    username: str = Depends(authenticate),
+):
+    """
+    Upload an audio file -> returns refined transcript + summary.
+    The audio file is deleted immediately after processing (not saved permanently).
+    """
+    # Save uploaded file to a temporary location
+    suffix = Path(file.filename or "audio").suffix
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+        shutil.copyfileobj(file.file, tmp)
+        tmp_path = tmp.name
+
+    try:
+        # Step 1: Transcribe with Groq Whisper
+        with open(tmp_path, "rb") as audio_file:
+            transcription = client.audio.transcriptions.create(
+                file=(file.filename or "audio", audio_file),
+                model=STT_MODEL,
+                language=None,  # auto-detect (Serbian or English)
+            )
+
+        raw_transcript = transcription.text
+
+        # Step 2: Refine + summarize with Groq LLM
+        completion = client.chat.completions.create(
+            model=LLM_MODEL,
+            messages=[
+                {"role": "system", "content": PSYCHOTHERAPIST_SYSTEM_PROMPT},
+                {"role": "user", "content": raw_transcript},
+            ],
+            temperature=0.3,
+        )
+
+        llm_response = completion.choices[0].message.content
+
+        # Parse the LLM response into refined transcript and summary
+        refined_transcript = raw_transcript
+        summary = ""
+
+        if "REFINED_TRANSCRIPT:" in llm_response and "SUMMARY:" in llm_response:
+            parts = llm_response.split("SUMMARY:", 1)
+            refined_part = parts[0].replace("REFINED_TRANSCRIPT:", "", 1).strip()
+            summary = parts[1].strip()
+            if refined_part:
+                refined_transcript = refined_part
+        else:
+            # Fallback: use the whole response as summary
+            summary = llm_response.strip()
+
+        return {
+            "status": "success",
+            "username": username,
+            "transcript": refined_transcript,
+            "raw_transcript": raw_transcript,
+            "summary": summary,
+        }
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    finally:
+        # Delete the temp audio file immediately - never saved permanently
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)
