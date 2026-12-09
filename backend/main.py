@@ -61,15 +61,17 @@ You will receive a transcript of an audio recording (in Serbian or English). You
 
 2. Create a STRUCTURED SUMMARY with exactly these sections:
 
-**Action items for next time**
+**Action items for next time** (use same language as transcript)
 - List concrete, actionable steps the person should take before the next session.
 
-**Top 3 things to remember - most important**
+**Top 3 things to remember - most important** (use same language as transcript)
 - Exactly 3 bullet points of the most critical insights or takeaways from this session.
 
-**Progress made**
+**Progress made** (use same language as transcript)
 - Describe what progress has been made since the previous session (or since the start if this is the first).
 - Use subsections if there are multiple areas of progress (e.g., Emotional progress, Behavioral progress, Cognitive progress, Relational progress).
+
+CRITICAL: ALL section headers and ALL text in your response must be in the same language as the transcript. If the transcript is Serbian, write every header and every word in Serbian (e.g., "Akcioni stavovi za sledeći put", "Top 3 stvari za zapamtiti", "Napredak"). If the transcript is English, write everything in English. Do not mix languages. Do not translate headers.
 
 Return your answer in this format:
 
