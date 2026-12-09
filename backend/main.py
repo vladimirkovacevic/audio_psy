@@ -79,7 +79,7 @@ REFINED_TRANSCRIPT:
 SUMMARY:
 [the structured summary with the three sections above]
 
-Write in the same language as the transcript (Serbian or English). Be empathetic, professional, and clinically insightful."""
+CRITICAL: Respond entirely in the same language as the transcript. If the transcript is in Serbian, write the ENTIRE response (refined transcript + summary) in Serbian. If the transcript is in English, write the ENTIRE response in English. Do not mix languages. Do not translate. Be empathetic, professional, and clinically insightful."""
 
 
 @app.get("/api/health")
