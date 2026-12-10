@@ -184,7 +184,7 @@ export default function NotesSection({ user, backendUrl }) {
                       <div className="flex items-center gap-2 mb-2">
                         <span className="font-medium text-white">{note.title}</span>
                         <span className="text-xs text-slate-500">
-                          {new Date(note.updated_at).toLocaleDateString()}
+                          {new Date(note.updated_at).toLocaleString('sr-SP', { timeZone: 'Europe/Belgrade', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
                       <div className="text-sm text-slate-300 whitespace-pre-wrap">{note.content}</div>

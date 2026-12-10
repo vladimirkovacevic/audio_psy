@@ -50,7 +50,8 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
         <div className="space-y-3">
           {transcripts.map((t) => {
             const isEditing = editingId === t.id
-            const date = new Date(t.created_at).toLocaleDateString('sr-SP', {
+            const date = new Date(t.created_at).toLocaleString('sr-SP', {
+              timeZone: 'Europe/Belgrade',
               day: 'numeric', month: 'short', year: 'numeric',
               hour: '2-digit', minute: '2-digit'
             })
