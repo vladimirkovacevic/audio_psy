@@ -390,7 +390,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
                   )}
                 </div>
                 <p className="text-xs text-slate-500 mt-2">
-                  Supported: MP3, WAV, OGG, MP4, M4A, WebM, FLAC, AAC (max 200MB)
+                  Supported: MP3, WAV, OGG, MP4, M4A, WebM, FLAC, AAC (max 100MB)
                 </p>
               </div>
 
