@@ -7,6 +7,7 @@ import NotesSection from './NotesSection'
 export default function Upload({ user, backendUrl, onLogout }) {
   const [file, setFile] = useState(null)
   const [uploading, setUploading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(0)
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
   const [transcripts, setTranscripts] = useState([])
@@ -44,6 +45,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
     setResult(null)
     setSelectedTranscript(null)
     setViewMode('home')
+    setUploadProgress(0)
   }
 
   const handleUpload = useCallback(async (e) => {
@@ -51,37 +53,60 @@ export default function Upload({ user, backendUrl, onLogout }) {
     if (!file) return
 
     setUploading(true)
+    setUploadProgress(0)
     setError(null)
     setResult(null)
+
+    // Use XMLHttpRequest to track upload progress
+    const xhr = new XMLHttpRequest()
+
+    xhr.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable) {
+        const percentComplete = Math.round((event.loaded / event.total) * 100)
+        setUploadProgress(percentComplete)
+      }
+    })
+
+    xhr.addEventListener('load', () => {
+      setUploadProgress(100)
+      setUploading(false)
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          const data = JSON.parse(xhr.responseText)
+          setResult(data)
+          setSelectedTranscript(data)
+          setViewMode('transcript')
+          fetchTranscripts()
+        } catch (parseErr) {
+          // Don't show error to user, just log
+          console.error('Parse error:', parseErr)
+        }
+      } else {
+        // Don't show error to user per requirement
+        console.error('Upload failed with status:', xhr.status, xhr.responseText)
+      }
+    })
+
+    xhr.addEventListener('error', () => {
+      setUploading(false)
+      setUploadProgress(0)
+      // Don't show error to user per requirement - file may still be processed on backend
+      console.error('Network error during upload')
+    })
+
+    xhr.addEventListener('abort', () => {
+      setUploading(false)
+      setUploadProgress(0)
+    })
+
+    xhr.open('POST', `${backendUrl}/api/process`, true)
+    xhr.setRequestHeader('Authorization', 'Basic ' + btoa('kat' + ':' + 'Individuacij4'))
 
     const formData = new FormData()
     formData.append('file', file)
 
-    try {
-      const response = await fetch(`${backendUrl}/api/process`, {
-        method: 'POST',
-        headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
-        },
-        body: formData,
-      })
-
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}))
-        throw new Error(errData.detail || `Upload failed (${response.status})`)
-      }
-
-      const data = await response.json()
-      setResult(data)
-      setSelectedTranscript(data)
-      setViewMode('transcript')
-      // Refresh history
-      fetchTranscripts()
-    } catch (err) {
-      setError(err.message || 'An unexpected error occurred')
-    } finally {
-      setUploading(false)
-    }
+    xhr.send(formData)
   }, [file, backendUrl, fetchTranscripts])
 
   const handleRename = async (id, newName) => {
@@ -100,14 +125,16 @@ export default function Upload({ user, backendUrl, onLogout }) {
           setSelectedTranscript({ ...selectedTranscript, custom_name: newName })
         }
       } else {
-        throw new Error('Rename failed')
+        // Don't show error to user
+        console.error('Rename failed')
       }
     } catch (e) {
-      setError(e.message || 'Failed to rename')
+      console.error('Rename error:', e)
     }
   }
 
   const handleDelete = async (id) => {
+    if (!window.confirm('Delete this transcript?')) return
     try {
       const response = await fetch(`${backendUrl}/api/transcripts/${id}`, {
         method: 'DELETE',
@@ -122,10 +149,10 @@ export default function Upload({ user, backendUrl, onLogout }) {
           setViewMode('home')
         }
       } else {
-        throw new Error('Delete failed')
+        console.error('Delete failed')
       }
     } catch (e) {
-      setError(e.message || 'Failed to delete')
+      console.error('Delete error:', e)
     }
   }
 
@@ -141,13 +168,13 @@ export default function Upload({ user, backendUrl, onLogout }) {
         setResult(data)
         setSelectedTranscript(data)
         setViewMode('transcript')
+      } else {
+        console.error('Load transcript failed')
       }
     } catch (e) {
-      setError('Failed to load transcript')
+      console.error('Load transcript error:', e)
     }
   }
-
-  const [progress, setProgress] = useState(0)
 
   const reset = () => {
     setFile(null)
@@ -155,8 +182,10 @@ export default function Upload({ user, backendUrl, onLogout }) {
     setResult(null)
     setSelectedTranscript(null)
     setViewMode('home')
-    setProgress(0)
+    setUploadProgress(0)
   }
+
+  const [progress, setProgress] = useState(0)
 
   const allowedTypes = ['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4', 'audio/m4a', 'audio/webm', 'audio/flac', 'audio/aac']
 
@@ -247,7 +276,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
                       <span className="text-sm text-slate-300 truncate pr-4">{file.name}</span>
                       <button
                         type="button"
-                        onClick={() => { setFile(null); setError(null); setResult(null); setSelectedTranscript(null); setViewMode('home') }}
+                        onClick={() => { setFile(null); setError(null); setResult(null); setSelectedTranscript(null); setViewMode('home'); setUploadProgress(0) }}
                         className="text-slate-400 hover:text-white"
                       >
                         ×
@@ -260,21 +289,34 @@ export default function Upload({ user, backendUrl, onLogout }) {
                 </p>
               </div>
 
+              {/* Upload progress indicator */}
+              {uploading && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs text-slate-400 font-medium">Uploading</span>
+                    <span className="text-xs font-bold text-psy-400">{uploadProgress}%</span>
+                  </div>
+                  <div className="w-full bg-dark-900 rounded-full h-2">
+                    <div
+                      className="bg-psy-600 h-2 rounded-full transition-all duration-100"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    {uploadProgress === 100 ? 'Processing...' : 'Uploading file to server...'}
+                  </p>
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={!file || uploading}
                 className="btn-primary"
               >
-                {uploading ? 'Transcribing & analyzing...' : 'Transcribe & Summarize'}
+                {uploading ? 'Uploading & processing...' : 'Transcribe & Summarize'}
               </button>
             </form>
           </div>
-
-          {error && (
-            <div className="bg-red-500/10 border border-red-500/30 text-red-400 px-6 py-4 rounded-xl mb-6">
-              {error}
-            </div>
-          )}
 
           {/* History list */}
           <HistoryList
