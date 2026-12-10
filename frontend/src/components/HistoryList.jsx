@@ -70,18 +70,20 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                       autoFocus
                     />
                   ) : (
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="font-medium text-white truncate">{t.custom_name || t.filename}</span>
-                      {t.file_size && (
-                        <span className="text-xs text-slate-500">
-                          {`${(t.file_size / 1024 / 1024).toFixed(1)} MB`}
-                        </span>
+                    <>
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="font-medium text-white truncate">{t.custom_name || t.filename}</span>
+                        {t.file_size && (
+                          <span className="text-xs text-slate-500">
+                            {`${(t.file_size / 1024 / 1024).toFixed(1)} MB`}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500">{date}</div>
+                      {t.preview && (
+                        <div className="text-xs text-slate-600 mt-1 line-clamp-2">{t.preview}</div>
                       )}
-                    </div>
-                    <div className="text-xs text-slate-500">{date}</div>
-                    {t.preview && (
-                      <div className="text-xs text-slate-600 mt-1 line-clamp-2">{t.preview}</div>
-                    )}
+                    </>
                   )}
                 </div>
                 <div className="flex items-center gap-2 ml-4 opacity-0 group-hover:opacity-100 transition-opacity">
