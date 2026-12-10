@@ -295,14 +295,14 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang 
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
-      <div className="flex flex-col md:flex-row md:items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <img src={logoSrc} alt="Logo" className="w-8 h-8 rounded-lg object-cover" />
-          <h1 className="text-3xl font-bold text-white mb-1 tracking-tight">
+      <div className="flex flex-col md:flex-row md:items-center justify-between mb-2">
+        <div className="flex items-center gap-4">
+          <img src={logoSrc} alt="Logo" className="w-10 h-10 rounded-lg object-cover" />
+          <h1 className="text-4xl font-bold text-white mb-0 tracking-tight">
             {lang === 'sr' ? 'TerapAI' : 'TherapyAI'}
           </h1>
         </div>
-        <p className="text-slate-400">{t('appTagline', lang)}</p>
+        <p className="text-slate-400 text-sm">{t('appTagline', lang)}</p>
         <div className="flex items-center gap-4 mt-4 md:mt-0">
           <span className="text-xs font-medium text-psy-light bg-psy-blue/10 px-3 py-1 rounded-full border border-psy-blue/20">
             {user}
@@ -376,7 +376,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang 
 
       {viewMode === 'home' && (
         <>
-          <div className="glass-panel p-6 mb-8">
+          <div className="glass-panel p-6 mb-4">
             <form onSubmit={handleUpload} className="space-y-3">
               <div className="flex items-center gap-3">
                 <label className="flex-1 block text-sm font-medium text-slate-300">
