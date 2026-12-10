@@ -7,6 +7,9 @@ import json
 import time
 import re
 from datetime import datetime
+from zoneinfo import ZoneInfo
+
+BELGRADE_TZ = ZoneInfo("Europe/Belgrade")
 from pathlib import Path
 from typing import Optional, List
 
@@ -394,7 +397,7 @@ async def process_audio(
             summary = combine_summaries(chunk_summaries)
 
         # Save to database
-        now = datetime.utcnow().isoformat()
+        now = datetime.now(BELGRADE_TZ).isoformat()
         default_name = f"{Path(file.filename or 'audio').stem} {now[:19].replace('T', ' ')}"  # filename + timestamp
         conn = get_db()
         c = conn.cursor()
@@ -502,7 +505,7 @@ async def rename_transcript(
     c.execute(
         """UPDATE transcripts SET custom_name = ?, updated_at = ?
            WHERE id = ? AND username = ?""",
-        (new_name, datetime.utcnow().isoformat(), transcript_id, username)
+        (new_name, datetime.now(BELGRADE_TZ).isoformat(), transcript_id, username)
     )
     if c.rowcount == 0:
         conn.close()
@@ -572,7 +575,7 @@ async def create_note(
     """Create a new personal note."""
     title = note_data.get("title", "Personal Note").strip() or "Personal Note"
     content = note_data.get("content", "")
-    now = datetime.utcnow().isoformat()
+    now = datetime.now(BELGRADE_TZ).isoformat()
 
     conn = get_db()
     c = conn.cursor()
@@ -596,7 +599,7 @@ async def update_note(
     """Update a personal note."""
     title = note_data.get("title", "").strip() or "Personal Note"
     content = note_data.get("content", "")
-    now = datetime.utcnow().isoformat()
+    now = datetime.now(BELGRADE_TZ).isoformat()
 
     conn = get_db()
     c = conn.cursor()
