@@ -60,9 +60,8 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
           <button
             onClick={handleExport}
             className="bg-psy-blue hover:bg-psy-light text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors flex items-center gap-1"
-            title="Export all"
           >
-            📦
+            {t('exportAll', lang)}
           </button>
           <div className="relative">
             <input
