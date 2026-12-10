@@ -8,3 +8,4 @@ build/
 __pycache__/
 *.log
 .DS_Store
+audio_psy.db
