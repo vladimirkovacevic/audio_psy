@@ -189,7 +189,7 @@ export default function NotesSection({ user, backendUrl }) {
                       </div>
                       <div className="text-sm text-slate-300 whitespace-pre-wrap">{note.content}</div>
                     </div>
-                    <div className="flex items-center gap-2 ml-4 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex items-center gap-2 ml-4">
                       <button
                         onClick={() => {
                           setEditingId(note.id)
