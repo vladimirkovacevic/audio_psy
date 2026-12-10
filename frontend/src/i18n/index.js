@@ -15,7 +15,7 @@ const translations = {
     // Upload
     selectAudio: 'Izaberi audio fajl',
     supportedFormats: 'MP3, WAV, OGG, MP4, M4A, WebM, FLAC, AAC (maks. 100 MB)',
-    transcribeSummarize: 'Transkribiraj i sažmi',
+    transcribeSummarize: 'Transkribuj i sumiraj',
     uploading: 'Otprema se...',
     processing: 'Obrađuje se...',
     done: 'Završeno',
