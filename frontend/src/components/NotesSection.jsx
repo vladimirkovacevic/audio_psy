@@ -50,7 +50,7 @@ export default function NotesSection({ user, backendUrl }) {
       console.log('Create note response status:', response.status, 'body:', responseText)
       if (response.ok) {
         const data = JSON.parse(responseText)
-        setNotes([data, ...setNotes])
+        setNotes([data, ...notes])
         setNewTitle('')
         setNewContent('')
       } else {

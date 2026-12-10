@@ -395,7 +395,7 @@ async def process_audio(
 
         # Save to database
         now = datetime.utcnow().isoformat()
-        default_name = now[:10]  # Date as default name (YYYY-MM-DD)
+        default_name = now[:19].replace('T', ' ')  # Date + time as default name (YYYY-MM-DD HH:MM:SS)
         conn = get_db()
         c = conn.cursor()
         c.execute(

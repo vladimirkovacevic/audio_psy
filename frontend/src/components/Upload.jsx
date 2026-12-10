@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import TranscriptBox from './TranscriptBox'
 import SummaryBox from './SummaryBox'
 import HistoryList from './HistoryList'
@@ -7,7 +7,10 @@ import NotesSection from './NotesSection'
 export default function Upload({ user, backendUrl, onLogout }) {
   const [file, setFile] = useState(null)
   const [uploading, setUploading] = useState(false)
+  const [processing, setProcessing] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
+  const [processProgress, setProcessProgress] = useState(0)
+  const [startTime, setStartTime] = useState(null)
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
   const [transcripts, setTranscripts] = useState([])
@@ -15,6 +18,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedTranscript, setSelectedTranscript] = useState(null)
   const [viewMode, setViewMode] = useState('home') // 'home' | 'transcript'
+  const timerRef = useRef(null)
 
   const fetchTranscripts = useCallback(async () => {
     setLoadingHistory(true)
@@ -39,6 +43,27 @@ export default function Upload({ user, backendUrl, onLogout }) {
     fetchTranscripts()
   }, [fetchTranscripts])
 
+  // Timer for elapsed time
+  useEffect(() => {
+    if (startTime) {
+      timerRef.current = setInterval(() => {}, 1000)
+    }
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current)
+    }
+  }, [startTime])
+
+  const getElapsedTime = () => {
+    if (!startTime) return '00:00:00'
+    const now = new Date()
+    const diffMs = now - new Date(startTime)
+    const totalSeconds = Math.floor(diffMs / 1000)
+    const h = Math.floor(totalSeconds / 3600)
+    const m = Math.floor((totalSeconds % 3600) / 60)
+    const s = totalSeconds % 60
+    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
+  }
+
   const handleFileChange = (e) => {
     setFile(e.target.files[0])
     setError(null)
@@ -46,6 +71,8 @@ export default function Upload({ user, backendUrl, onLogout }) {
     setSelectedTranscript(null)
     setViewMode('home')
     setUploadProgress(0)
+    setProcessProgress(0)
+    setStartTime(null)
   }
 
   const handleUpload = useCallback(async (e) => {
@@ -53,9 +80,12 @@ export default function Upload({ user, backendUrl, onLogout }) {
     if (!file) return
 
     setUploading(true)
+    setProcessing(false)
     setUploadProgress(0)
+    setProcessProgress(0)
     setError(null)
     setResult(null)
+    setStartTime(new Date())
 
     // Use XMLHttpRequest to track upload progress
     const xhr = new XMLHttpRequest()
@@ -70,34 +100,43 @@ export default function Upload({ user, backendUrl, onLogout }) {
     xhr.addEventListener('load', () => {
       setUploadProgress(100)
       setUploading(false)
+      setProcessing(true)
+      setProcessProgress(10) // Start processing
 
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
           const data = JSON.parse(xhr.responseText)
+          setProcessProgress(100)
+          setProcessing(false)
           setResult(data)
           setSelectedTranscript(data)
           setViewMode('transcript')
           fetchTranscripts()
         } catch (parseErr) {
-          // Don't show error to user, just log
           console.error('Parse error:', parseErr)
+          setProcessing(false)
+          setUploading(false)
         }
       } else {
-        // Don't show error to user per requirement
         console.error('Upload failed with status:', xhr.status, xhr.responseText)
+        setProcessing(false)
+        setUploading(false)
       }
     })
 
     xhr.addEventListener('error', () => {
       setUploading(false)
+      setProcessing(false)
       setUploadProgress(0)
-      // Don't show error to user per requirement - file may still be processed on backend
+      setProcessProgress(0)
       console.error('Network error during upload')
     })
 
     xhr.addEventListener('abort', () => {
       setUploading(false)
+      setProcessing(false)
       setUploadProgress(0)
+      setProcessProgress(0)
     })
 
     xhr.open('POST', `${backendUrl}/api/process`, true)
@@ -125,7 +164,6 @@ export default function Upload({ user, backendUrl, onLogout }) {
           setSelectedTranscript({ ...selectedTranscript, custom_name: newName })
         }
       } else {
-        // Don't show error to user
         console.error('Rename failed')
       }
     } catch (e) {
@@ -183,6 +221,10 @@ export default function Upload({ user, backendUrl, onLogout }) {
     setSelectedTranscript(null)
     setViewMode('home')
     setUploadProgress(0)
+    setProcessProgress(0)
+    setStartTime(null)
+    setUploading(false)
+    setProcessing(false)
   }
 
   const [progress, setProgress] = useState(0)
@@ -276,7 +318,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
                       <span className="text-sm text-slate-300 truncate pr-4">{file.name}</span>
                       <button
                         type="button"
-                        onClick={() => { setFile(null); setError(null); setResult(null); setSelectedTranscript(null); setViewMode('home'); setUploadProgress(0) }}
+                        onClick={() => { setFile(null); setError(null); setResult(null); setSelectedTranscript(null); setViewMode('home'); setUploadProgress(0); setProcessProgress(0); setStartTime(null); setUploading(false); setProcessing(false) }}
                         className="text-slate-400 hover:text-white"
                       >
                         ×
@@ -289,31 +331,56 @@ export default function Upload({ user, backendUrl, onLogout }) {
                 </p>
               </div>
 
-              {/* Upload progress indicator */}
-              {uploading && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs text-slate-400 font-medium">Uploading</span>
-                    <span className="text-xs font-bold text-psy-400">{uploadProgress}%</span>
+              {/* Progress indicators */}
+              {(uploading || processing) && (
+                <div className="space-y-3">
+                  <div className="bg-dark-900 rounded-xl p-4 border border-white/5">
+                    {uploading && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs text-slate-400 font-medium">Uploading</span>
+                          <span className="text-xs font-bold text-psy-400">{uploadProgress}%</span>
+                        </div>
+                        <div className="w-full bg-dark-800 rounded-full h-2">
+                          <div
+                            className="bg-psy-600 h-2 rounded-full transition-all duration-100"
+                            style={{ width: `${uploadProgress}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {processing && !uploading && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs text-slate-400 font-medium">Transcribing & analyzing</span>
+                          <span className="text-xs font-bold text-psy-400">{processProgress}%</span>
+                        </div>
+                        <div className="w-full bg-dark-800 rounded-full h-2">
+                          <div
+                            className="bg-psy-500 h-2 rounded-full transition-all duration-100 animate-pulse"
+                            style={{ width: `${processProgress}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {startTime && (
+                      <div className="mt-2 pt-2 border-t border-white/5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs text-slate-400">Elapsed time</span>
+                          <span className="text-xs font-mono text-white">{getElapsedTime()}</span>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div className="w-full bg-dark-900 rounded-full h-2">
-                    <div
-                      className="bg-psy-600 h-2 rounded-full transition-all duration-100"
-                      style={{ width: `${uploadProgress}%` }}
-                    />
-                  </div>
-                  <p className="text-xs text-slate-500">
-                    {uploadProgress === 100 ? 'Processing...' : 'Uploading file to server...'}
-                  </p>
                 </div>
               )}
 
               <button
                 type="submit"
-                disabled={!file || uploading}
+                disabled={!file || uploading || processing}
                 className="btn-primary"
               >
-                {uploading ? 'Uploading & processing...' : 'Transcribe & Summarize'}
+                {uploading ? 'Uploading...' : processing ? 'Processing...' : 'Transcribe & Summarize'}
               </button>
             </form>
           </div>
