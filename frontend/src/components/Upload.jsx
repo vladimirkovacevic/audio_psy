@@ -223,6 +223,8 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
 
       if (response.ok) {
         const data = await response.json()
+        setSelectedTranscript(prev => ({ ...prev, summary: data.summary }))
+        setResult(prev => ({ ...prev, summary: data.summary }))
         return data.summary
       } else {
         console.error('Regenerate failed:', response.status)
