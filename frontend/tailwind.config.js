@@ -8,11 +8,10 @@ export default {
     extend: {
       colors: {
         psy: {
-          50: '#f0f9ff',
-          100: '#e0f2fe',
-          500: '#0ea5e9',
-          600: '#0284c7',
-          900: '#0c4a6e',
+          dark: '#0E2A47',    // Teget
+          blue: '#287BCB',    // Plava
+          turquoise: '#16A6B5', // Tirkizna
+          light: '#70B9F2',   // Svetloplava
         },
         dark: {
           800: '#1e293b',

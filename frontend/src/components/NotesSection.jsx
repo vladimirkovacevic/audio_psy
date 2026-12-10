@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
+import { t } from '../i18n'
 
-export default function NotesSection({ user, backendUrl }) {
+export default function NotesSection({ user, backendUrl, lang }) {
   const [notes, setNotes] = useState([])
   const [loading, setLoading] = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -22,7 +23,7 @@ export default function NotesSection({ user, backendUrl }) {
           const data = await res.json()
           setNotes(data)
         } else {
-          setError('Failed to load notes')
+          setError(t('failedToLoad', lang))
         }
       })
       .catch((e) => setError(`Failed to load notes: ${e.message}`))
@@ -37,7 +38,6 @@ export default function NotesSection({ user, backendUrl }) {
     e.preventDefault()
     setError('')
     try {
-      console.log('Creating note to:', `${backendUrl}/api/notes`, 'title:', newTitle)
       const response = await fetch(`${backendUrl}/api/notes`, {
         method: 'POST',
         headers: {
@@ -47,17 +47,16 @@ export default function NotesSection({ user, backendUrl }) {
         body: JSON.stringify({ title: newTitle, content: newContent }),
       })
       const responseText = await response.text()
-      console.log('Create note response status:', response.status, 'body:', responseText)
       if (response.ok) {
         const data = JSON.parse(responseText)
         setNotes([data, ...notes])
         setNewTitle('')
         setNewContent('')
       } else {
-        setError(`Failed to create note (${response.status}): ${responseText}`)
+        setError(`${t('failedToCreateNote', lang)} (${response.status}): ${responseText}`)
       }
     } catch (e) {
-      setError(`Failed to create note: ${e.message}`)
+      setError(`${t('failedToCreateNote', lang)}: ${e.message}`)
     }
   }
 
@@ -76,15 +75,15 @@ export default function NotesSection({ user, backendUrl }) {
         setNotes(notes.map(n => n.id === id ? data : n))
         setEditingId(null)
       } else {
-        setError('Failed to update note')
+        setError(t('failedToUpdateNote', lang))
       }
     } catch (e) {
-      setError('Failed to update note')
+      setError(t('failedToUpdateNote', lang))
     }
   }
 
   const handleDeleteNote = async (id) => {
-    if (!window.confirm('Delete this note?')) return
+    if (!window.confirm(t('confirmDeleteNote', lang))) return
     try {
       const response = await fetch(`${backendUrl}/api/notes/${id}`, {
         method: 'DELETE',
@@ -95,10 +94,10 @@ export default function NotesSection({ user, backendUrl }) {
       if (response.ok) {
         setNotes(notes.filter(n => n.id !== id))
       } else {
-        setError('Failed to delete note')
+        setError(t('failedToDeleteNote', lang))
       }
     } catch (e) {
-      setError('Failed to delete note')
+      setError(t('failedToDeleteNote', lang))
     }
   }
 
@@ -106,8 +105,8 @@ export default function NotesSection({ user, backendUrl }) {
     <div className="glass-panel p-6 mb-8">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
-          <span className="text-psy-400">📝</span>
-          <h3 className="font-semibold text-white">Personal notes</h3>
+          <span className="text-psy-light">📝</span>
+          <h3 className="font-semibold text-white">{t('personalNotes', lang)}</h3>
         </div>
       </div>
 
@@ -117,32 +116,30 @@ export default function NotesSection({ user, backendUrl }) {
         </div>
       )}
 
-      {/* New note form */}
       <div className="bg-dark-900/50 border border-white/5 rounded-xl p-4 mb-6">
         <form onSubmit={handleSaveNote} className="space-y-3">
           <input
             type="text"
-            placeholder="Note title"
+            placeholder={t('noteTitle', lang)}
             className="input-field text-sm"
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
           />
           <textarea
-            placeholder="Write your personal notes here..."
+            placeholder={t('writeNotes', lang)}
             className="input-field text-sm min-h-[80px]"
             value={newContent}
             onChange={(e) => setNewContent(e.target.value)}
           />
           <button type="submit" className="btn-primary w-auto px-6">
-            Save note
+            {t('saveNote', lang)}
           </button>
         </form>
       </div>
 
-      {/* Notes list */}
       {notes.length === 0 ? (
         <div className="text-center py-6 text-slate-500">
-          No personal notes yet. Create one above.
+          {t('noNotes', lang)}
         </div>
       ) : (
         <div className="space-y-3">
@@ -196,7 +193,7 @@ export default function NotesSection({ user, backendUrl }) {
                           setEditTitle(note.title)
                           setEditContent(note.content)
                         }}
-                        className="text-slate-400 hover:text-psy-400"
+                        className="text-slate-400 hover:text-psy-light"
                         title="Edit"
                       >
                         ✏️

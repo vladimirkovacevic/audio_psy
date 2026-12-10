@@ -1,0 +1,22 @@
+{
+  "name": "Audio Psy",
+  "short_name": "Audio Psy",
+  "description": "Audio transcription & psychotherapist summary tool for Serbian and English",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0E2A47",
+  "theme_color": "#0E2A47",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icons/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
