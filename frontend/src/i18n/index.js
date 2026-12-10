@@ -1,7 +1,7 @@
 const translations = {
   sr: {
     // App
-    appName: 'Audio Psy',
+    appName: 'TherapyAI',
     appTagline: 'Transkripcija i psihoterapeutski sažetak',
     
     // Auth
@@ -13,9 +13,8 @@ const translations = {
     demoCredentials: 'Demo podaci: kat / Individuacij4',
     
     // Upload
-    uploadAudio: 'Otpremi audio fajl',
     selectAudio: 'Izaberi audio fajl',
-    supportedFormats: 'Podržani formati: MP3, WAV, OGG, MP4, M4A, WebM, FLAC, AAC (maks. 100 MB)',
+    supportedFormats: 'MP3, WAV, OGG, MP4, M4A, WebM, FLAC, AAC (maks. 100 MB)',
     transcribeSummarize: 'Transkribiraj i sažmi',
     uploading: 'Otprema se...',
     processing: 'Obrađuje se...',
@@ -91,7 +90,7 @@ const translations = {
   
   en: {
     // App
-    appName: 'Audio Psy',
+    appName: 'TherapyAI',
     appTagline: 'Transcription & psychotherapist summary',
     
     // Auth
@@ -103,9 +102,8 @@ const translations = {
     demoCredentials: 'Demo credentials: kat / Individuacij4',
     
     // Upload
-    uploadAudio: 'Upload audio file',
     selectAudio: 'Select audio file',
-    supportedFormats: 'Supported formats: MP3, WAV, OGG, MP4, M4A, WebM, FLAC, AAC (max 100 MB)',
+    supportedFormats: 'MP3, WAV, OGG, MP4, M4A, WebM, FLAC, AAC (max 100 MB)',
     transcribeSummarize: 'Transcribe & Summarize',
     uploading: 'Uploading...',
     processing: 'Processing...',

@@ -296,7 +296,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang 
     <div className="max-w-4xl mx-auto px-4 py-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between mb-6">
         <div>
-          <h1 className="text-3xl font-bold text-white mb-1">Audio Psy</h1>
+          <h1 className="text-3xl font-bold text-white mb-1">TherapyAI</h1>
           <p className="text-slate-400">{t('appTagline', lang)}</p>
         </div>
         <div className="flex items-center gap-4 mt-4 md:mt-0">
@@ -373,39 +373,32 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang 
       {viewMode === 'home' && (
         <>
           <div className="glass-panel p-6 mb-8">
-            <div className="text-center mb-6">
-              <div className="inline-flex items-center justify-center w-14 h-14 bg-psy-blue/10 text-psy-light rounded-2xl mb-3">
-                <span className="text-xl">📁</span>
-              </div>
-              <h2 className="text-lg font-semibold text-white">{t('uploadAudio', lang)}</h2>
-              <p className="text-slate-400 text-sm mt-1">{t('supportedFormats', lang)}</p>
-            </div>
-
-            <form onSubmit={handleUpload} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-300 mb-3">
+            <form onSubmit={handleUpload} className="space-y-3">
+              <div className="flex items-center gap-3">
+                <label className="flex-1 block text-sm font-medium text-slate-300">
                   {t('selectAudio', lang)}
                 </label>
-                <div className="relative">
-                  <input
-                    type="file"
-                    accept="audio/*"
-                    onChange={handleFileChange}
-                    className="block w-full text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-psy-blue file:text-white hover:file:bg-psy-blue cursor-pointer"
-                  />
-                  {file && (
-                    <div className="absolute inset-0 flex items-center pl-4 pointer-events-none">
-                      <span className="text-sm text-slate-300 truncate pr-4">{file.name}</span>
-                      <button
-                        type="button"
-                        onClick={reset}
-                        className="text-slate-400 hover:text-white"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  )}
-                </div>
+                <span className="text-xs text-slate-500">{t('supportedFormats', lang)}</span>
+              </div>
+              <div className="relative">
+                <input
+                  type="file"
+                  accept="audio/*"
+                  onChange={handleFileChange}
+                  className="block w-full text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-psy-blue file:text-white hover:file:bg-psy-blue cursor-pointer"
+                />
+                {file && (
+                  <div className="absolute inset-0 flex items-center pl-4 pointer-events-none">
+                    <span className="text-sm text-slate-300 truncate pr-4">{file.name}</span>
+                    <button
+                      type="button"
+                      onClick={reset}
+                      className="text-slate-400 hover:text-white"
+                    >
+                      ×
+                    </button>
+                  </div>
+                )}
               </div>
 
               {(uploading || processing || completed) && startTime && (

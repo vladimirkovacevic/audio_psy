@@ -28,12 +28,7 @@ export default function Login({ onLogin, lang, onChangeLang }) {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-dark-950 via-dark-900 to-dark-950 p-4">
       <div className="glass-panel p-8 md:p-12 max-w-md w-full mx-auto">
         <div className="flex justify-between items-center mb-8">
-          <div className="flex items-center gap-2">
-            <div className="inline-flex items-center justify-center w-10 h-10 bg-psy-blue rounded-2xl mb-0 shadow-lg shadow-psy-blue/30">
-              <span className="text-white font-bold text-lg">🎧</span>
-            </div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">Audio Psy</h1>
-          </div>
+          <h1 className="text-2xl font-bold text-white tracking-tight">TherapyAI</h1>
           <LanguageSelector lang={lang} onChange={onChangeLang} />
         </div>
         <p className="text-slate-400 text-sm mb-6">{t('appTagline', lang)}</p>

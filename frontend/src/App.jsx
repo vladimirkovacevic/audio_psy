@@ -32,7 +32,7 @@ export default function App() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-dark-950 p-6">
         <div className="glass-panel p-8 max-w-md w-full text-center">
-          <h1 className="text-2xl font-bold text-white mb-6">Audio Psy</h1>
+          <h1 className="text-2xl font-bold text-white mb-6">TherapyAI</h1>
           <p className="text-slate-400 mb-6">
             Configuration error: <code className="text-psy-light">VITE_BACKEND_URL</code> is not set.<br />
             Please add it in your Vercel project settings and redeploy.
