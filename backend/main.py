@@ -1,5 +1,6 @@
 import os
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -20,6 +21,12 @@ LLM_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
 
 if not GROQ_API_KEY:
     raise RuntimeError("GROQ_API_KEY not found in environment")
+
+# Verify ffmpeg is available for audio compression
+try:
+    subprocess.run(["ffmpeg", "-version"], capture_output=True, check=True)
+except (subprocess.CalledProcessError, FileNotFoundError):
+    raise RuntimeError("ffmpeg is not installed. It is required for audio compression when files exceed Groq's size limit.")
 
 app = FastAPI(title="Audio Psy - Serbian/English Transcription API")
 
@@ -127,30 +134,45 @@ async def process_audio(
         upload_filename = file.filename or "audio"
 
         if file_size > GROQ_MAX_FILE_SIZE_BYTES:
-            print(f"File {file_size / (1024*1024):.1f}MB exceeds Groq limit, compressing...")
+            print(f"File {file_size / (1024*1024):.1f}MB exceeds Groq limit ({GROQ_MAX_FILE_SIZE_MB}MB), compressing...")
             compressed_path = tmp_path + ".compressed.mp3"
-            # Compress to mono MP3 at 64kbps to reduce size significantly
-            import subprocess
-            result = subprocess.run(
-                [
-                    "ffmpeg", "-i", tmp_path,
-                    "-ac", "1",           # mono
-                    "-ab", "64k",         # 64kbps bitrate
-                    "-ar", "16000",       # 16kHz sample rate (good for speech)
-                    "-acodec", "libmp3lame",
-                    "-y",                 # overwrite
-                    compressed_path,
-                ],
-                capture_output=True,
-                text=True,
-            )
-            if result.returncode != 0:
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"Audio compression failed: {result.stderr}",
+            
+            # Try multiple bitrates until under Groq limit
+            bitrates = ["64k", "32k", "16k", "8k"]
+            compression_successful = False
+            
+            for bitrate in bitrates:
+                print(f"Attempting compression at {bitrate}...")
+                result = subprocess.run(
+                    [
+                        "ffmpeg", "-i", tmp_path,
+                        "-ac", "1",           # mono
+                        "-ab", bitrate,       # bitrate
+                        "-ar", "16000",       # 16kHz sample rate (good for speech)
+                        "-acodec", "libmp3lame",
+                        "-y",                 # overwrite
+                        compressed_path,
+                    ],
+                    capture_output=True,
+                    text=True,
                 )
-            compressed_size = os.path.getsize(compressed_path)
-            print(f"Compressed to {compressed_size / (1024*1024):.1f}MB")
+                if result.returncode == 0 and os.path.exists(compressed_path):
+                    compressed_size = os.path.getsize(compressed_path)
+                    print(f"Compressed to {compressed_size / (1024*1024):.1f}MB at {bitrate}")
+                    if compressed_size <= GROQ_MAX_FILE_SIZE_BYTES:
+                        compression_successful = True
+                        break
+                    else:
+                        print(f"Still too large ({compressed_size / (1024*1024):.1f}MB), trying lower bitrate...")
+                else:
+                    print(f"ffmpeg failed at {bitrate}: {result.stderr[:200]}")
+            
+            if not compression_successful:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail=f"File too large for Groq API even after compression. Maximum effective size is ~{GROQ_MAX_FILE_SIZE_MB}MB. Your file is {file_size / (1024*1024):.1f}MB.",
+                )
+            
             temp_files.append(compressed_path)
             upload_path = compressed_path
             upload_filename = "audio.mp3"
