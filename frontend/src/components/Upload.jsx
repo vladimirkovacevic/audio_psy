@@ -19,6 +19,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedTranscript, setSelectedTranscript] = useState(null)
   const [viewMode, setViewMode] = useState('home') // 'home' | 'transcript'
+  const processTimerRef = useRef(null)
 
   const fetchTranscripts = useCallback(async () => {
     setLoadingHistory(true)
@@ -42,6 +43,29 @@ export default function Upload({ user, backendUrl, onLogout }) {
   useEffect(() => {
     fetchTranscripts()
   }, [fetchTranscripts])
+
+  // Simulated processing progress timer (backend responds synchronously, so we simulate steps)
+  useEffect(() => {
+    if (!processing || processTimerRef.current) return
+
+    let progress = 20
+    processTimerRef.current = setInterval(() => {
+      progress += 15
+      if (progress >= 95) {
+        progress = 95
+        clearInterval(processTimerRef.current)
+        processTimerRef.current = null
+      }
+      setProcessProgress(progress)
+    }, 800)
+
+    return () => {
+      if (processTimerRef.current) {
+        clearInterval(processTimerRef.current)
+        processTimerRef.current = null
+      }
+    }
+  }, [processing])
 
   const getElapsedTime = () => {
     if (!startTime) return '00:00:00'
@@ -95,27 +119,32 @@ export default function Upload({ user, backendUrl, onLogout }) {
       setUploadProgress(100)
       setUploading(false)
       setProcessing(true)
-      setProcessProgress(20) // Start processing
+      setProcessProgress(20)
 
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
           const data = JSON.parse(xhr.responseText)
+          // Add new transcript to list immediately
+          setTranscripts(prev => [data, ...prev])
           setProcessProgress(100)
           setProcessing(false)
           setCompleted(true)
           setResult(data)
           setSelectedTranscript(data)
-          setViewMode('transcript')
+          // Switch to home view so user sees transcript in history list
+          setViewMode('home')
           fetchTranscripts()
         } catch (parseErr) {
           console.error('Parse error:', parseErr)
           setProcessing(false)
           setCompleted(true)
+          setViewMode('home')
         }
       } else {
         console.error('Upload failed with status:', xhr.status, xhr.responseText)
         setProcessing(false)
         setCompleted(true)
+        setViewMode('home')
       }
     })
 
@@ -125,6 +154,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
       setCompleted(true)
       setUploadProgress(0)
       setProcessProgress(0)
+      setViewMode('home')
       console.error('Network error during upload')
     })
 
@@ -134,6 +164,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
       setCompleted(true)
       setUploadProgress(0)
       setProcessProgress(0)
+      setViewMode('home')
     })
 
     xhr.open('POST', `${backendUrl}/api/process`, true)
@@ -223,6 +254,10 @@ export default function Upload({ user, backendUrl, onLogout }) {
     setCompleted(false)
     setUploading(false)
     setProcessing(false)
+    if (processTimerRef.current) {
+      clearInterval(processTimerRef.current)
+      processTimerRef.current = null
+    }
   }
 
   const allowedTypes = ['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4', 'audio/m4a', 'audio/webm', 'audio/flac', 'audio/aac']
