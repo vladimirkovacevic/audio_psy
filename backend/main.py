@@ -37,9 +37,13 @@ security = HTTPBasic()
 USERNAME = "kat"
 PASSWORD = "Individuacij4"
 
-# Max upload file size in MB (Groq Whisper limit is ~25MB)
-MAX_FILE_SIZE_MB = int(os.getenv("MAX_FILE_SIZE_MB", "25"))
+# Max upload file size in MB (user-facing limit)
+MAX_FILE_SIZE_MB = int(os.getenv("MAX_FILE_SIZE_MB", "200"))
 MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
+
+# Groq Whisper API hard limit (~25MB). Files larger than this get compressed.
+GROQ_MAX_FILE_SIZE_MB = int(os.getenv("GROQ_MAX_FILE_SIZE_MB", "25"))
+GROQ_MAX_FILE_SIZE_BYTES = GROQ_MAX_FILE_SIZE_MB * 1024 * 1024
 
 
 def authenticate(credentials: HTTPBasicCredentials = Depends(security)):
@@ -113,11 +117,47 @@ async def process_audio(
         shutil.copyfileobj(file.file, tmp)
         tmp_path = tmp.name
 
+    # Track temp files for cleanup
+    temp_files = [tmp_path]
+
     try:
         # Step 1: Transcribe with Groq Whisper
-        with open(tmp_path, "rb") as audio_file:
+        # If file exceeds Groq's limit, compress it first
+        upload_path = tmp_path
+        upload_filename = file.filename or "audio"
+
+        if file_size > GROQ_MAX_FILE_SIZE_BYTES:
+            print(f"File {file_size / (1024*1024):.1f}MB exceeds Groq limit, compressing...")
+            compressed_path = tmp_path + ".compressed.mp3"
+            # Compress to mono MP3 at 64kbps to reduce size significantly
+            import subprocess
+            result = subprocess.run(
+                [
+                    "ffmpeg", "-i", tmp_path,
+                    "-ac", "1",           # mono
+                    "-ab", "64k",         # 64kbps bitrate
+                    "-ar", "16000",       # 16kHz sample rate (good for speech)
+                    "-acodec", "libmp3lame",
+                    "-y",                 # overwrite
+                    compressed_path,
+                ],
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Audio compression failed: {result.stderr}",
+                )
+            compressed_size = os.path.getsize(compressed_path)
+            print(f"Compressed to {compressed_size / (1024*1024):.1f}MB")
+            temp_files.append(compressed_path)
+            upload_path = compressed_path
+            upload_filename = "audio.mp3"
+
+        with open(upload_path, "rb") as audio_file:
             transcription = client.audio.transcriptions.create(
-                file=(file.filename or "audio", audio_file),
+                file=(upload_filename, audio_file),
                 model=STT_MODEL,
                 language=None,  # auto-detect (Serbian or English)
             )
@@ -158,9 +198,10 @@ async def process_audio(
         raise HTTPException(status_code=500, detail=str(e))
 
     finally:
-        # Delete the temp audio file immediately - never saved permanently
-        if os.path.exists(tmp_path):
-            os.unlink(tmp_path)
+        # Delete all temp files immediately - never saved permanently
+        for path in temp_files:
+            if os.path.exists(path):
+                os.unlink(path)
 
 
 if __name__ == "__main__":
