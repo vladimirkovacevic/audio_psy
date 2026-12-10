@@ -395,8 +395,16 @@ async def process_audio(
             "created_at": now,
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        error_msg = str(e)
+        if "413" in error_msg or "Request Entity Too Large" in error_msg:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="File too large for the server tunnel. Try compressing your audio file to under 25MB before uploading.",
+            )
+        raise HTTPException(status_code=500, detail=error_msg)
 
     finally:
         # Delete all temp files immediately - never saved permanently
