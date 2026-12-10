@@ -2,22 +2,25 @@ import os
 import shutil
 import subprocess
 import tempfile
+import sqlite3
+import json
+from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
 
-from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, status
+from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, status, Query
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 from groq import Groq
 
-# Load environment variables from .env in the same directory as this file
+# Load environment variables from .env in the project root
 env_path = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-STT_MODEL = os.getenv("STT_MODEL", "whisper-large-v3-turbo")
-LLM_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
+STT_MODEL = os.getenv("STT_MODEL", "whisper-large-v3")
+LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
 
 if not GROQ_API_KEY:
     raise RuntimeError("GROQ_API_KEY not found in environment")
@@ -44,14 +47,6 @@ security = HTTPBasic()
 USERNAME = "kat"
 PASSWORD = "Individuacij4"
 
-# Max upload file size in MB (user-facing limit)
-MAX_FILE_SIZE_MB = int(os.getenv("MAX_FILE_SIZE_MB", "200"))
-MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
-
-# Groq Whisper API hard limit (~25MB). Files larger than this get compressed.
-GROQ_MAX_FILE_SIZE_MB = int(os.getenv("GROQ_MAX_FILE_SIZE_MB", "25"))
-GROQ_MAX_FILE_SIZE_BYTES = GROQ_MAX_FILE_SIZE_MB * 1024 * 1024
-
 
 def authenticate(credentials: HTTPBasicCredentials = Depends(security)):
     correct_username = (credentials.username == USERNAME)
@@ -63,6 +58,63 @@ def authenticate(credentials: HTTPBasicCredentials = Depends(security)):
             headers={"WWW-Authenticate": "Basic"},
         )
     return credentials.username
+
+
+# Max upload file size in MB (user-facing limit)
+MAX_FILE_SIZE_MB = int(os.getenv("MAX_FILE_SIZE_MB", "200"))
+MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
+
+# Groq Whisper API hard limit (~25MB). Files larger than this get compressed.
+GROQ_MAX_FILE_SIZE_MB = int(os.getenv("GROQ_MAX_FILE_SIZE_MB", "25"))
+GROQ_MAX_FILE_SIZE_BYTES = GROQ_MAX_FILE_SIZE_MB * 1024 * 1024
+
+# Token chunking: max tokens per LLM call to stay under 8000 TPM limit
+MAX_TOKENS_PER_CHUNK = int(os.getenv("MAX_TOKENS_PER_CHUNK", "4000"))
+# Rough estimate: 1 token ≈ 4 characters for Serbian/English text
+MAX_CHARS_PER_CHUNK = MAX_TOKENS_PER_CHUNK * 4
+
+# SQLite database path
+DB_PATH = Path(__file__).resolve().parent.parent / "audio_psy.db"
+
+
+def get_db():
+    conn = sqlite3.connect(str(DB_PATH))
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS transcripts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL,
+            filename TEXT NOT NULL,
+            original_filename TEXT NOT NULL,
+            file_size INTEGER NOT NULL,
+            transcript TEXT NOT NULL,
+            summary TEXT NOT NULL,
+            custom_name TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+    """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS notes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL,
+            title TEXT NOT NULL DEFAULT 'Personal Note',
+            content TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+
+init_db()
 
 
 client = Groq(api_key=GROQ_API_KEY)
@@ -84,7 +136,7 @@ Create a STRUCTURED SUMMARY with exactly these sections:
 - Describe what progress has been made since the previous session (or since the start if this is the first).
 - Use subsections if there are multiple areas of progress (e.g., Emotional progress, Behavioral progress, Cognitive progress, Relational progress).
 
-CRITICAL: ALL section headers and ALL text in your response must be in the same language as the transcript. If the transcript is Serbian, write every header and every word in Serbian (e.g., "Akcioni stavovi za sledeći put", "Top 3 stvari za zapamtiti", "Napredak"). If the transcript is English, write everything in English. Do not mix languages. Do not translate headers.
+CRITICAL: ALL section headers and ALL text in your response must be in the same language as the transcript. If the transcript is Serbian, write every header and every word in Serbian (e.g., "Akcioni stavovi za sledeći put", "Napredak"). If the transcript is English, write everything in English. Do not mix languages. Do not translate headers.
 
 Return your answer in this format:
 
@@ -94,10 +146,130 @@ SUMMARY:
 CRITICAL: Respond entirely in the same language as the transcript. If the transcript is in Serbian, write the ENTIRE summary in Serbian (e.g., "Akcioni stavovi za sledeći put", "Napredak"). If the transcript is in English, write the ENTIRE summary in English. Do not mix languages. Do not translate headers. Be empathetic, professional, and clinically insightful."""
 
 
+def split_transcript_into_chunks(text: str, max_chars: int) -> List[str]:
+    """Split transcript into chunks of approximately max_chars characters,
+    trying to break at sentence boundaries."""
+    if len(text) <= max_chars:
+        return [text]
+
+    chunks = []
+    current = ""
+    sentences = text.replace(". ", ".|SPLIT|").replace("? ", "?|SPLIT|").replace("! ", "!|SPLIT|").split("|SPLIT|")
+
+    for sentence in sentences:
+        sentence = sentence.strip()
+        if not sentence:
+            continue
+        if len(current) + len(sentence) + 1 <= max_chars:
+            current = (current + " " + sentence).strip() if current else sentence
+        else:
+            if current:
+                chunks.append(current)
+            current = sentence
+
+    if current:
+        chunks.append(current)
+
+    # If any single sentence is still too long, force split it
+    final_chunks = []
+    for chunk in chunks:
+        if len(chunk) <= max_chars:
+            final_chunks.append(chunk)
+        else:
+            # Force split by characters
+            for i in range(0, len(chunk), max_chars):
+                final_chunks.append(chunk[i:i + max_chars])
+
+    return final_chunks
+
+
+def summarize_chunk(chunk_text: str, is_first: bool, is_last: bool, total_chunks: int) -> str:
+    """Summarize a single chunk of transcript."""
+    context_note = ""
+    if total_chunks > 1:
+        if is_first:
+            context_note = f"\n\nNOTE: This is part 1 of {total_chunks} of a longer transcript. Focus on extracting the key points from this section."
+        elif is_last:
+            context_note = f"\n\nNOTE: This is part {total_chunks} of {total_chunks} (the final part). Focus on extracting the key points from this section."
+        else:
+            context_note = f"\n\nNOTE: This is part {total_chunks} of {total_chunks} (middle section). Focus on extracting the key points from this section."
+
+    user_prompt = f"""Here is a transcript section{context_note}:
+
+{chunk_text}
+
+Please create a SUMMARY with exactly these sections (in the same language as the transcript):
+
+**Action items for next time**
+**Top 3 things to remember - most important**
+**Progress made**
+
+Return your answer in this format:
+
+SUMMARY:
+[the structured summary]"""
+
+    completion = client.chat.completions.create(
+        model=LLM_MODEL,
+        messages=[
+            {"role": "system", "content": PSYCHOTHERAPIST_SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ],
+        temperature=0.3,
+    )
+
+    response = completion.choices[0].message.content
+
+    if "SUMMARY:" in response:
+        return response.split("SUMMARY:", 1)[1].strip()
+    return response.strip()
+
+
+def combine_summaries(chunk_summaries: List[str], transcript_language_hint: str = "") -> str:
+    """Combine multiple chunk summaries into one final structured summary."""
+    combined_input = "\n\n---\n\n".join(
+        [f"Section {i+1}:\n{s}" for i, s in enumerate(chunk_summaries)]
+    )
+
+    user_prompt = f"""I have a transcript that was split into {len(chunk_summaries)} parts, and each part was summarized separately. Below are the individual summaries. Please combine them into ONE final, coherent STRUCTURED SUMMARY with exactly these sections:
+
+**Action items for next time**
+**Top 3 things to remember - most important**
+**Progress made**
+
+Merge duplicates, keep the most important items, and maintain a professional psychotherapist tone. Write in the same language as the original transcript.
+
+Here are the section summaries:
+
+{combined_input}
+
+Return your answer in this format:
+
+SUMMARY:
+[the combined structured summary]"""
+
+    completion = client.chat.completions.create(
+        model=LLM_MODEL,
+        messages=[
+            {"role": "system", "content": PSYCHOTHERAPIST_SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ],
+        temperature=0.3,
+    )
+
+    response = completion.choices[0].message.content
+
+    if "SUMMARY:" in response:
+        return response.split("SUMMARY:", 1)[1].strip()
+    return response.strip()
+
+
 @app.get("/api/health")
 async def health():
     return {"status": "ok"}
 
+
+# ============ TRANSCRIPT CRUD ============
 
 @app.post("/api/process")
 async def process_audio(
@@ -105,8 +277,8 @@ async def process_audio(
     username: str = Depends(authenticate),
 ):
     """
-    Upload an audio file -> returns refined transcript + summary.
-    The audio file is deleted immediately after processing (not saved permanently).
+    Upload an audio file -> returns transcript + summary.
+    Saves to user's database. Audio file is deleted immediately after processing.
     """
     # Check file size before saving
     file.file.seek(0, 2)  # seek to end
@@ -129,28 +301,26 @@ async def process_audio(
 
     try:
         # Step 1: Transcribe with Groq Whisper
-        # If file exceeds Groq's limit, compress it first
         upload_path = tmp_path
         upload_filename = file.filename or "audio"
 
         if file_size > GROQ_MAX_FILE_SIZE_BYTES:
             print(f"File {file_size / (1024*1024):.1f}MB exceeds Groq limit ({GROQ_MAX_FILE_SIZE_MB}MB), compressing...")
             compressed_path = tmp_path + ".compressed.mp3"
-            
-            # Try multiple bitrates until under Groq limit
+
             bitrates = ["64k", "32k", "16k", "8k"]
             compression_successful = False
-            
+
             for bitrate in bitrates:
                 print(f"Attempting compression at {bitrate}...")
                 result = subprocess.run(
                     [
                         "ffmpeg", "-i", tmp_path,
-                        "-ac", "1",           # mono
-                        "-ab", bitrate,       # bitrate
-                        "-ar", "16000",       # 16kHz sample rate (good for speech)
+                        "-ac", "1",
+                        "-ab", bitrate,
+                        "-ar", "16000",
                         "-acodec", "libmp3lame",
-                        "-y",                 # overwrite
+                        "-y",
                         compressed_path,
                     ],
                     capture_output=True,
@@ -166,13 +336,13 @@ async def process_audio(
                         print(f"Still too large ({compressed_size / (1024*1024):.1f}MB), trying lower bitrate...")
                 else:
                     print(f"ffmpeg failed at {bitrate}: {result.stderr[:200]}")
-            
+
             if not compression_successful:
                 raise HTTPException(
                     status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                     detail=f"File too large for Groq API even after compression. Maximum effective size is ~{GROQ_MAX_FILE_SIZE_MB}MB. Your file is {file_size / (1024*1024):.1f}MB.",
                 )
-            
+
             temp_files.append(compressed_path)
             upload_path = compressed_path
             upload_filename = "audio.mp3"
@@ -186,34 +356,43 @@ async def process_audio(
 
         raw_transcript = transcription.text
 
-        # Step 2: Refine + summarize with Groq LLM
-        completion = client.chat.completions.create(
-            model=LLM_MODEL,
-            messages=[
-                {"role": "system", "content": PSYCHOTHERAPIST_SYSTEM_PROMPT},
-                {"role": "user", "content": raw_transcript},
-            ],
-            temperature=0.3,
-        )
+        # Step 2: Summarize with Groq LLM (with chunking for long transcripts)
+        chunks = split_transcript_into_chunks(raw_transcript, MAX_CHARS_PER_CHUNK)
 
-        llm_response = completion.choices[0].message.content
-
-        # Parse the LLM response to extract summary
-        summary = ""
-
-        if "SUMMARY:" in llm_response:
-            summary = llm_response.split("SUMMARY:", 1)[1].strip()
+        if len(chunks) == 1:
+            # Single chunk - direct summary
+            summary = summarize_chunk(chunks[0], True, True, 1)
         else:
-            # Fallback: use the whole response as summary
-            summary = llm_response.strip()
+            # Multiple chunks - summarize each, then combine
+            print(f"Transcript split into {len(chunks)} chunks for LLM processing")
+            chunk_summaries = []
+            for i, chunk in enumerate(chunks):
+                summary_part = summarize_chunk(chunk, i == 0, i == len(chunks) - 1, len(chunks))
+                chunk_summaries.append(summary_part)
+            summary = combine_summaries(chunk_summaries)
 
-        # Transcript is returned IDENTICAL to what Whisper produced - no refinement
+        # Save to database
+        now = datetime.utcnow().isoformat()
+        default_name = now[:10]  # Date as default name (YYYY-MM-DD)
+        conn = get_db()
+        c = conn.cursor()
+        c.execute(
+            """INSERT INTO transcripts (username, filename, original_filename, file_size, transcript, summary, custom_name, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (username, default_name, file.filename or "audio", file_size, raw_transcript, summary, default_name, now, now)
+        )
+        transcript_id = c.lastrowid
+        conn.commit()
+        conn.close()
+
         return {
             "status": "success",
             "username": username,
+            "id": transcript_id,
             "transcript": raw_transcript,
             "raw_transcript": raw_transcript,
             "summary": summary,
+            "created_at": now,
         }
 
     except Exception as e:
@@ -224,6 +403,198 @@ async def process_audio(
         for path in temp_files:
             if os.path.exists(path):
                 os.unlink(path)
+
+
+@app.get("/api/transcripts")
+async def list_transcripts(
+    username: str = Depends(authenticate),
+    search: Optional[str] = Query(None, description="Search in transcript text"),
+):
+    """List all transcripts for the authenticated user, optionally filtered by search."""
+    conn = get_db()
+    c = conn.cursor()
+    if search:
+        c.execute(
+            """SELECT id, custom_name, filename, created_at, updated_at, file_size,
+                      substr(transcript, 1, 200) as preview
+               FROM transcripts
+               WHERE username = ? AND (transcript LIKE ? OR custom_name LIKE ?)
+               ORDER BY created_at DESC""",
+            (username, f"%{search}%", f"%{search}%")
+        )
+    else:
+        c.execute(
+            """SELECT id, custom_name, filename, created_at, updated_at, file_size,
+                      substr(transcript, 1, 200) as preview
+               FROM transcripts
+               WHERE username = ?
+               ORDER BY created_at DESC""",
+            (username,)
+        )
+    rows = c.fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
+
+
+@app.get("/api/transcripts/{transcript_id}")
+async def get_transcript(
+    transcript_id: int,
+    username: str = Depends(authenticate),
+):
+    """Get a single transcript by ID."""
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        """SELECT id, custom_name, filename, original_filename, file_size, transcript, summary, created_at, updated_at
+           FROM transcripts WHERE id = ? AND username = ?""",
+        (transcript_id, username)
+    )
+    row = c.fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(status_code=404, detail="Transcript not found")
+    return dict(row)
+
+
+@app.put("/api/transcripts/{transcript_id}/name")
+async def rename_transcript(
+    transcript_id: int,
+    name_data: dict,
+    username: str = Depends(authenticate),
+):
+    """Rename a transcript."""
+    new_name = name_data.get("name", "").strip()
+    if not new_name:
+        raise HTTPException(status_code=400, detail="Name cannot be empty")
+
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        """UPDATE transcripts SET custom_name = ?, updated_at = ?
+           WHERE id = ? AND username = ?""",
+        (new_name, datetime.utcnow().isoformat(), transcript_id, username)
+    )
+    if c.rowcount == 0:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Transcript not found")
+    conn.commit()
+    conn.close()
+    return {"status": "success", "name": new_name}
+
+
+@app.delete("/api/transcripts/{transcript_id}")
+async def delete_transcript(
+    transcript_id: int,
+    username: str = Depends(authenticate),
+):
+    """Delete a transcript."""
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("DELETE FROM transcripts WHERE id = ? AND username = ?", (transcript_id, username))
+    if c.rowcount == 0:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Transcript not found")
+    conn.commit()
+    conn.close()
+    return {"status": "deleted"}
+
+
+# ============ PERSONAL NOTES ============
+
+@app.get("/api/notes")
+async def list_notes(username: str = Depends(authenticate)):
+    """List all personal notes for the user."""
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        """SELECT id, title, content, created_at, updated_at
+           FROM notes WHERE username = ?
+           ORDER BY updated_at DESC""",
+        (username,)
+    )
+    rows = c.fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
+
+
+@app.get("/api/notes/{note_id}")
+async def get_note(note_id: int, username: str = Depends(authenticate)):
+    """Get a single note by ID."""
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        """SELECT id, title, content, created_at, updated_at
+           FROM notes WHERE id = ? AND username = ?""",
+        (note_id, username)
+    )
+    row = c.fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(status_code=404, detail="Note not found")
+    return dict(row)
+
+
+@app.post("/api/notes")
+async def create_note(
+    note_data: dict,
+    username: str = Depends(authenticate),
+):
+    """Create a new personal note."""
+    title = note_data.get("title", "Personal Note").strip() or "Personal Note"
+    content = note_data.get("content", "")
+    now = datetime.utcnow().isoformat()
+
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        """INSERT INTO notes (username, title, content, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?)""",
+        (username, title, content, now, now)
+    )
+    note_id = c.lastrowid
+    conn.commit()
+    conn.close()
+    return {"id": note_id, "title": title, "content": content, "created_at": now, "updated_at": now}
+
+
+@app.put("/api/notes/{note_id}")
+async def update_note(
+    note_id: int,
+    note_data: dict,
+    username: str = Depends(authenticate),
+):
+    """Update a personal note."""
+    title = note_data.get("title", "").strip() or "Personal Note"
+    content = note_data.get("content", "")
+    now = datetime.utcnow().isoformat()
+
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        """UPDATE notes SET title = ?, content = ?, updated_at = ?
+           WHERE id = ? AND username = ?""",
+        (title, content, now, note_id, username)
+    )
+    if c.rowcount == 0:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Note not found")
+    conn.commit()
+    conn.close()
+    return {"id": note_id, "title": title, "content": content, "updated_at": now}
+
+
+@app.delete("/api/notes/{note_id}")
+async def delete_note(note_id: int, username: str = Depends(authenticate)):
+    """Delete a personal note."""
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("DELETE FROM notes WHERE id = ? AND username = ?", (note_id, username))
+    if c.rowcount == 0:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Note not found")
+    conn.commit()
+    conn.close()
+    return {"status": "deleted"}
 
 
 if __name__ == "__main__":
