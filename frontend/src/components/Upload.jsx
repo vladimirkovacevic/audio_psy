@@ -52,7 +52,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
     fetchTranscripts()
   }, [fetchTranscripts])
 
-  // Continuous elapsed time timer
+  // Continuous elapsed time timer - runs while upload/processing/completed is active
   useEffect(() => {
     if (!startTime) {
       if (elapsedTimerRef.current) {
@@ -80,7 +80,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
     }
   }, [startTime])
 
-  // Simulated processing progress timer
+  // Simulated processing progress timer (backend responds synchronously, so we simulate steps)
   useEffect(() => {
     if (!processing || processTimerRef.current) return
 
@@ -151,26 +151,28 @@ export default function Upload({ user, backendUrl, onLogout }) {
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
           const data = JSON.parse(xhr.responseText)
-          // Add new transcript to list immediately - mark so useEffect doesn't overwrite
+          // Mark as just uploaded so useEffect doesn't overwrite
           justUploadedRef.current = true
+          // Add new transcript to list immediately
           setTranscripts(prev => [data, ...prev])
           setProcessProgress(100)
           setProcessing(false)
           setCompleted(true)
           setResult(data)
           setSelectedTranscript(data)
-          setViewMode('home')
+          // Show transcript view immediately
+          setViewMode('transcript')
         } catch (parseErr) {
           console.error('Parse error:', parseErr)
           setProcessing(false)
           setCompleted(true)
-          setViewMode('home')
+          setViewMode('transcript')
         }
       } else {
         console.error('Upload failed with status:', xhr.status, xhr.responseText)
         setProcessing(false)
         setCompleted(true)
-        setViewMode('home')
+        setViewMode('transcript')
       }
     })
 
@@ -180,7 +182,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
       setCompleted(true)
       setUploadProgress(0)
       setProcessProgress(0)
-      setViewMode('home')
+      setViewMode('transcript')
       console.error('Network error during upload')
     })
 
@@ -190,7 +192,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
       setCompleted(true)
       setUploadProgress(0)
       setProcessProgress(0)
-      setViewMode('home')
+      setViewMode('transcript')
     })
 
     xhr.open('POST', `${backendUrl}/api/process`, true)
@@ -347,6 +349,26 @@ export default function Upload({ user, backendUrl, onLogout }) {
                 <span className="text-slate-500">Name:</span>
                 <span className="text-white">{selectedTranscript.custom_name || selectedTranscript.filename}</span>
               </div>
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500">Audio duration:</span>
+                <span className="text-white">
+                  {selectedTranscript.audio_duration_seconds !== null && selectedTranscript.audio_duration_seconds !== undefined
+                    ? `${Math.floor(selectedTranscript.audio_duration_seconds / 60)}:${String(Math.floor(selectedTranscript.audio_duration_seconds % 60)).padStart(2, '0')}`
+                    : 'N/A'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 justify-end text-right">
+                <span className="text-slate-500">Processing time:</span>
+                <span className="text-white">
+                  {selectedTranscript.processing_time_seconds !== null && selectedTranscript.processing_time_seconds !== undefined
+                    ? `${selectedTranscript.processing_time_seconds}s`
+                    : 'N/A'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500">Word count:</span>
+                <span className="text-white">{selectedTranscript.word_count ?? 'N/A'}</span>
+              </div>
             </div>
           </div>
         </>
@@ -436,12 +458,14 @@ export default function Upload({ user, backendUrl, onLogout }) {
                       </div>
                     </div>
                   )}
-                  <div className="mt-3 pt-3 border-t border-white/5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-slate-400">Elapsed time</span>
-                      <span className="text-xs font-mono text-white">{elapsedTime}</span>
+                  {(uploading || processing) && (
+                    <div className="mt-3 pt-3 border-t border-white/5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-slate-400">Elapsed time</span>
+                        <span className="text-xs font-mono text-white">{elapsedTime}</span>
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               )}
 

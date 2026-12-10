@@ -102,7 +102,10 @@ def init_db():
             summary TEXT NOT NULL,
             custom_name TEXT,
             created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL
+            updated_at TEXT NOT NULL,
+            audio_duration_seconds REAL,
+            processing_time_seconds REAL,
+            word_count INTEGER
         )
     """)
     c.execute("""
@@ -324,6 +327,26 @@ async def process_audio(
     # Track temp files for cleanup
     temp_files = [tmp_path]
 
+    # Track processing start time
+    processing_start = time.time()
+
+    # Get audio duration using ffprobe
+    audio_duration_seconds = None
+    try:
+        probe_result = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-show_entries",
+                "format=duration", "-of",
+                "default=noprint_wrappers=1:nokey=1", tmp_path
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if probe_result.returncode == 0 and probe_result.stdout.strip():
+            audio_duration_seconds = float(probe_result.stdout.strip())
+    except Exception as e:
+        print(f"ffprobe failed: {e}")
+
     try:
         # Step 1: Transcribe with Groq Whisper
         upload_path = tmp_path
@@ -399,12 +422,19 @@ async def process_audio(
         # Save to database
         now = datetime.now(BELGRADE_TZ).isoformat()
         default_name = f"{Path(file.filename or 'audio').stem} {now[:19].replace('T', ' ')}"  # filename + timestamp
+
+        # Calculate processing time and word count
+        processing_time_seconds = round(time.time() - processing_start, 2)
+        word_count = len(raw_transcript.split())
+
         conn = get_db()
         c = conn.cursor()
         c.execute(
-            """INSERT INTO transcripts (username, filename, original_filename, file_size, transcript, summary, custom_name, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (username, default_name, file.filename or "audio", file_size, raw_transcript, summary, default_name, now, now)
+            """INSERT INTO transcripts (username, filename, original_filename, file_size, transcript, summary, custom_name, created_at, updated_at,
+               audio_duration_seconds, processing_time_seconds, word_count)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (username, default_name, file.filename or "audio", file_size, raw_transcript, summary, default_name, now, now,
+             audio_duration_seconds, processing_time_seconds, word_count)
         )
         transcript_id = c.lastrowid
         conn.commit()
@@ -418,6 +448,9 @@ async def process_audio(
             "raw_transcript": raw_transcript,
             "summary": summary,
             "created_at": now,
+            "audio_duration_seconds": audio_duration_seconds,
+            "processing_time_seconds": processing_time_seconds,
+            "word_count": word_count,
         }
 
     except HTTPException:
