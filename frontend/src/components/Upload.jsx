@@ -147,6 +147,8 @@ export default function Upload({ user, backendUrl, onLogout }) {
     }
   }
 
+  const [progress, setProgress] = useState(0)
+
   const reset = () => {
     setFile(null)
     setError(null)
@@ -155,8 +157,6 @@ export default function Upload({ user, backendUrl, onLogout }) {
     setViewMode('home')
     setProgress(0)
   }
-
-  const [progress, setProgress] = useState(0)
 
   const allowedTypes = ['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4', 'audio/m4a', 'audio/webm', 'audio/flac', 'audio/aac']
 

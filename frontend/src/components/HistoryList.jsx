@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 
 export default function HistoryList({ transcripts, onSelect, onRename, onDelete, searchQuery, setSearchQuery }) {
   const [editingId, setEditingId] = useState(null)
