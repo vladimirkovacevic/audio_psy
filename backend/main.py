@@ -4,6 +4,8 @@ import subprocess
 import tempfile
 import sqlite3
 import json
+import time
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, List
@@ -183,6 +185,34 @@ def split_transcript_into_chunks(text: str, max_chars: int) -> List[str]:
     return final_chunks
 
 
+def groq_chat_with_retry(messages, max_retries=5, base_delay=2):
+    """Call Groq chat API with exponential backoff retry on 429 rate limit."""
+    for attempt in range(max_retries):
+        try:
+            completion = client.chat.completions.create(
+                model=LLM_MODEL,
+                messages=messages,
+                temperature=0.3,
+            )
+            return completion
+        except Exception as e:
+            error_msg = str(e)
+            if "429" in error_msg or "rate_limit_exceeded" in error_msg or "tokens per minute" in error_msg:
+                # Try to extract wait time from error message
+                wait_match = re.search(r'try again in ([\d.]+)s', error_msg)
+                if wait_match:
+                    wait_time = float(wait_match.group(1)) + 1
+                else:
+                    wait_time = base_delay * (2 ** attempt)
+                print(f"Rate limit hit, waiting {wait_time:.1f}s before retry {attempt+1}/{max_retries}")
+                time.sleep(wait_time)
+                continue
+            else:
+                raise
+    # If all retries exhausted, raise the last error
+    raise Exception(f"Rate limit exceeded after {max_retries} retries")
+
+
 def summarize_chunk(chunk_text: str, is_first: bool, is_last: bool, total_chunks: int) -> str:
     """Summarize a single chunk of transcript."""
     context_note = ""
@@ -209,14 +239,10 @@ Return your answer in this format:
 SUMMARY:
 [the structured summary]"""
 
-    completion = client.chat.completions.create(
-        model=LLM_MODEL,
-        messages=[
-            {"role": "system", "content": PSYCHOTHERAPIST_SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt},
-        ],
-        temperature=0.3,
-    )
+    completion = groq_chat_with_retry([
+        {"role": "system", "content": PSYCHOTHERAPIST_SYSTEM_PROMPT},
+        {"role": "user", "content": user_prompt},
+    ])
 
     response = completion.choices[0].message.content
 
@@ -248,14 +274,10 @@ Return your answer in this format:
 SUMMARY:
 [the combined structured summary]"""
 
-    completion = client.chat.completions.create(
-        model=LLM_MODEL,
-        messages=[
-            {"role": "system", "content": PSYCHOTHERAPIST_SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt},
-        ],
-        temperature=0.3,
-    )
+    completion = groq_chat_with_retry([
+        {"role": "system", "content": PSYCHOTHERAPIST_SYSTEM_PROMPT},
+        {"role": "user", "content": user_prompt},
+    ])
 
     response = completion.choices[0].message.content
 
