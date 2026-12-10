@@ -8,6 +8,7 @@ export default function App() {
   const [user, setUser] = useState(null)
   const [lang, setLang] = useState('sr')
   const [summarySettings, setSummarySettings] = useState(null)
+  const [uploadKey, setUploadKey] = useState(0)
   const [initialized, setInitialized] = useState(false)
 
   // Check for saved login, language, and settings on app load
@@ -81,10 +82,14 @@ export default function App() {
           lang={lang}
           summarySettings={summarySettings}
           onSave={(settings) => setSummarySettings(settings)}
-          onBack={() => setView('app')}
+          onBack={() => {
+            setUploadKey(k => k + 1)
+            setView('app')
+          }}
         />
       ) : (
         <Upload
+          key={uploadKey}
           user={user}
           backendUrl={backendUrl}
           onLogout={() => {
