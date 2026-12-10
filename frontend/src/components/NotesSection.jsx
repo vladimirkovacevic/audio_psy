@@ -116,26 +116,6 @@ export default function NotesSection({ user, backendUrl, lang }) {
         </div>
       )}
 
-      <div className="bg-dark-900/50 border border-white/5 rounded-xl p-4 mb-6">
-        <form onSubmit={handleSaveNote} className="space-y-3">
-          <input
-            type="text"
-            placeholder={t('noteTitle', lang)}
-            className="input-field text-sm"
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-          />
-          <textarea
-            placeholder={t('writeNotes', lang)}
-            className="input-field text-sm min-h-[80px]"
-            value={newContent}
-            onChange={(e) => setNewContent(e.target.value)}
-          />
-          <button type="submit" className="btn-primary w-auto px-6">
-            {t('saveNote', lang)}
-          </button>
-        </form>
-      </div>
 
       {notes.length === 0 ? (
         <div className="text-center py-6 text-slate-500">
@@ -211,6 +191,31 @@ export default function NotesSection({ user, backendUrl, lang }) {
               </div>
             )
           })}
+        </div>
+      )}
+
+      {/* New note form - placed below existing notes */}
+      {notes.length > 0 && (
+        <div className="mt-6 pt-6 border-t border-white/5">
+          <h4 className="text-sm font-medium text-slate-400 mb-3 uppercase tracking-wider">{t('newNote', lang)}</h4>
+          <form onSubmit={handleSaveNote} className="space-y-3">
+            <input
+              type="text"
+              placeholder={t('noteTitle', lang)}
+              className="input-field text-sm"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+            />
+            <textarea
+              placeholder={t('writeNotes', lang)}
+              className="input-field text-sm min-h-[80px]"
+              value={newContent}
+              onChange={(e) => setNewContent(e.target.value)}
+            />
+            <button type="submit" className="btn-primary w-auto px-6">
+              {t('saveNote', lang)}
+            </button>
+          </form>
         </div>
       )}
     </div>
