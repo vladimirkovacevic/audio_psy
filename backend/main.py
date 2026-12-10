@@ -16,6 +16,9 @@ from typing import Optional, List
 from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, status, Query
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+import zipfile
+import io
 from dotenv import load_dotenv
 from groq import Groq
 
@@ -665,6 +668,76 @@ async def delete_note(note_id: int, username: str = Depends(authenticate)):
     conn.commit()
     conn.close()
     return {"status": "deleted"}
+
+
+@app.get("/api/export")
+async def export_all_data(username: str = Depends(authenticate)):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        """SELECT id, custom_name, filename, original_filename, file_size, transcript, summary,
+                  created_at, updated_at, audio_duration_seconds, processing_time_seconds, word_count
+           FROM transcripts WHERE username = ? ORDER BY created_at DESC""",
+        (username,)
+    )
+    transcripts = c.fetchall()
+    c.execute(
+        """SELECT id, title, content, created_at, updated_at
+           FROM notes WHERE username = ? ORDER BY updated_at DESC""",
+        (username,)
+    )
+    notes = c.fetchall()
+    conn.close()
+
+    zip_buffer = io.BytesIO()
+    with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zipf:
+        for t in transcripts:
+            tid = t["id"]
+            name = t["custom_name"] or t["filename"]
+            safe_name = "".join(c for c in name if c.isalnum() or c in (" ", "-", "_", ".")).strip()
+            if not safe_name:
+                safe_name = f"transcript_{tid}"
+            content_text = f"""=== TRANSCRIPT ===
+File: {t["original_filename"] or "audio"}
+Date: {t["created_at"]}
+Duration: {t["audio_duration_seconds"]}s
+Processing time: {t["processing_time_seconds"]}s
+Word count: {t["word_count"]}
+File size: {t["file_size"]} bytes
+
+{t["transcript"]}
+"""
+            zipf.writestr(f"transcripts/{safe_name}_transcript.txt", content_text)
+            summary_text = f"""=== SUMMARY ===
+Source: {t["original_filename"] or "audio"}
+Date: {t["created_at"]}
+
+{t["summary"]}
+"""
+            zipf.writestr(f"summaries/{safe_name}_summary.txt", summary_text)
+
+        for n in notes:
+            nid = n["id"]
+            safe_title = "".join(c for c in n["title"] if c.isalnum() or c in (" ", "-", "_", ".")).strip()
+            if not safe_title:
+                safe_title = f"note_{nid}"
+            note_text = f"""=== NOTE ===
+Title: {n["title"]}
+Created: {n["created_at"]}
+Updated: {n["updated_at"]}
+
+{n["content"]}
+"""
+            zipf.writestr(f"notes/{safe_title}_note.txt", note_text)
+
+    zip_buffer.seek(0)
+    timestamp = datetime.now(BELGRADE_TZ).strftime("%Y%m%d_%H%M%S")
+    filename = f"therapyai_export_{username}_{timestamp}.zip"
+    return StreamingResponse(
+        io.BytesIO(zip_buffer.read()),
+        media_type="application/zip",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
 
 
 if __name__ == "__main__":

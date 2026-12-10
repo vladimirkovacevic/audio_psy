@@ -475,6 +475,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang 
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}
             lang={lang}
+            backendUrl={backendUrl}
           />
 
           <NotesSection user={user} backendUrl={backendUrl} lang={lang} />

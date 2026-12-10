@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { t } from '../i18n'
 
-export default function HistoryList({ transcripts, onSelect, onRename, onDelete, searchQuery, setSearchQuery, lang }) {
+export default function HistoryList({ transcripts, onSelect, onRename, onDelete, searchQuery, setSearchQuery, lang, backendUrl }) {
   const [editingId, setEditingId] = useState(null)
   const [editName, setEditName] = useState('')
 
@@ -24,6 +24,31 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
     }
   }
 
+  const handleExport = async () => {
+    try {
+      const response = await fetch(`${backendUrl}/api/export`, {
+        headers: {
+          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+        },
+      })
+      if (response.ok) {
+        const blob = await response.blob()
+        const url = window.URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = response.headers.get('content-disposition')?.match(/filename="(.+)"/)?.[1] || 'export.zip'
+        document.body.appendChild(a)
+        a.click()
+        window.URL.revokeObjectURL(url)
+        document.body.removeChild(a)
+      } else {
+        alert(t('failedToLoad', lang))
+      }
+    } catch (e) {
+      alert(t('failedToLoad', lang))
+    }
+  }
+
   return (
     <div className="glass-panel p-6 mb-8">
       <div className="flex items-center justify-between mb-4">
@@ -31,15 +56,24 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
           <span className="text-psy-light">📚</span>
           <h3 className="font-semibold text-white">{t('previousTranscripts', lang)}</h3>
         </div>
-        <div className="relative">
-          <input
-            type="text"
-            className="input-field pr-10"
-            placeholder={t('searchTranscripts', lang)}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-          <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-500">🔍</span>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleExport}
+            className="bg-psy-blue hover:bg-psy-light text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors flex items-center gap-1"
+            title="Export all"
+          >
+            📦
+          </button>
+          <div className="relative">
+            <input
+              type="text"
+              className="input-field pr-10"
+              placeholder={t('searchTranscripts', lang)}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-500">🔍</span>
+          </div>
         </div>
       </div>
 

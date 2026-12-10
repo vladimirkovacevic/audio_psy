@@ -65,6 +65,7 @@ const translations = {
     
     // Language
     language: 'Jezik',
+    exportAll: 'Izvezi sve',
     serbian: 'Српски',
     english: 'English',
     
@@ -154,6 +155,7 @@ const translations = {
     
     // Language
     language: 'Language',
+    exportAll: 'Export all',
     serbian: 'Српски',
     english: 'English',
     
