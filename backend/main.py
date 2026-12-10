@@ -13,7 +13,7 @@ BELGRADE_TZ = ZoneInfo("Europe/Belgrade")
 from pathlib import Path
 from typing import Optional, List
 
-from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, status, Query
+from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, status, Query, Form
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
@@ -222,7 +222,7 @@ def groq_chat_with_retry(messages, max_retries=5, base_delay=2):
     raise Exception(f"Rate limit exceeded after {max_retries} retries")
 
 
-def summarize_chunk(chunk_text: str, is_first: bool, is_last: bool, total_chunks: int) -> str:
+def summarize_chunk(chunk_text: str, is_first: bool, is_last: bool, total_chunks: int, system_prompt: str = None) -> str:
     """Summarize a single chunk of transcript."""
     context_note = ""
     if total_chunks > 1:
@@ -248,8 +248,9 @@ Return your answer in this format:
 SUMMARY:
 [the structured summary]"""
 
+    effective_system = system_prompt or PSYCHOTHERAPIST_SYSTEM_PROMPT
     completion = groq_chat_with_retry([
-        {"role": "system", "content": PSYCHOTHERAPIST_SYSTEM_PROMPT},
+        {"role": "system", "content": effective_system},
         {"role": "user", "content": user_prompt},
     ])
 
@@ -260,7 +261,7 @@ SUMMARY:
     return response.strip()
 
 
-def combine_summaries(chunk_summaries: List[str], transcript_language_hint: str = "") -> str:
+def combine_summaries(chunk_summaries: List[str], system_prompt: str = None, transcript_language_hint: str = "") -> str:
     """Combine multiple chunk summaries into one final structured summary."""
     combined_input = "\n\n---\n\n".join(
         [f"Section {i+1}:\n{s}" for i, s in enumerate(chunk_summaries)]
@@ -283,8 +284,9 @@ Return your answer in this format:
 SUMMARY:
 [the combined structured summary]"""
 
+    effective_system = system_prompt or PSYCHOTHERAPIST_SYSTEM_PROMPT
     completion = groq_chat_with_retry([
-        {"role": "system", "content": PSYCHOTHERAPIST_SYSTEM_PROMPT},
+        {"role": "system", "content": effective_system},
         {"role": "user", "content": user_prompt},
     ])
 
@@ -305,6 +307,7 @@ async def health():
 @app.post("/api/process")
 async def process_audio(
     file: UploadFile = File(...),
+    summary_instructions: str = Form(None),
     username: str = Depends(authenticate),
 ):
     """
@@ -408,19 +411,22 @@ async def process_audio(
         raw_transcript = transcription.text
 
         # Step 2: Summarize with Groq LLM (with chunking for long transcripts)
+        # Use custom instructions if provided, otherwise use default system prompt
+        system_prompt = summary_instructions if summary_instructions else PSYCHOTHERAPIST_SYSTEM_PROMPT
+
         chunks = split_transcript_into_chunks(raw_transcript, MAX_CHARS_PER_CHUNK)
 
         if len(chunks) == 1:
             # Single chunk - direct summary
-            summary = summarize_chunk(chunks[0], True, True, 1)
+            summary = summarize_chunk(chunks[0], True, True, 1, system_prompt)
         else:
             # Multiple chunks - summarize each, then combine
             print(f"Transcript split into {len(chunks)} chunks for LLM processing")
             chunk_summaries = []
             for i, chunk in enumerate(chunks):
-                summary_part = summarize_chunk(chunk, i == 0, i == len(chunks) - 1, len(chunks))
+                summary_part = summarize_chunk(chunk, i == 0, i == len(chunks) - 1, len(chunks), system_prompt)
                 chunk_summaries.append(summary_part)
-            summary = combine_summaries(chunk_summaries)
+            summary = combine_summaries(chunk_summaries, system_prompt)
 
         # Save to database
         now = datetime.now(BELGRADE_TZ).isoformat()
