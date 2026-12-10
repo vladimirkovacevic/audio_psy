@@ -12,6 +12,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
   const [uploadProgress, setUploadProgress] = useState(0)
   const [processProgress, setProcessProgress] = useState(0)
   const [startTime, setStartTime] = useState(null)
+  const [elapsedTime, setElapsedTime] = useState('00:00:00')
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
   const [transcripts, setTranscripts] = useState([])
@@ -20,6 +21,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
   const [selectedTranscript, setSelectedTranscript] = useState(null)
   const [viewMode, setViewMode] = useState('home') // 'home' | 'transcript'
   const processTimerRef = useRef(null)
+  const elapsedTimerRef = useRef(null)
 
   const fetchTranscripts = useCallback(async () => {
     setLoadingHistory(true)
@@ -44,6 +46,34 @@ export default function Upload({ user, backendUrl, onLogout }) {
     fetchTranscripts()
   }, [fetchTranscripts])
 
+  // Continuous elapsed time timer - runs while upload/processing/completed is active
+  useEffect(() => {
+    if (!startTime) {
+      if (elapsedTimerRef.current) {
+        clearInterval(elapsedTimerRef.current)
+        elapsedTimerRef.current = null
+      }
+      return
+    }
+
+    elapsedTimerRef.current = setInterval(() => {
+      const now = new Date()
+      const diffMs = now - new Date(startTime)
+      const totalSeconds = Math.floor(diffMs / 1000)
+      const h = Math.floor(totalSeconds / 3600)
+      const m = Math.floor((totalSeconds % 3600) / 60)
+      const s = totalSeconds % 60
+      setElapsedTime(`${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`)
+    }, 1000)
+
+    return () => {
+      if (elapsedTimerRef.current) {
+        clearInterval(elapsedTimerRef.current)
+        elapsedTimerRef.current = null
+      }
+    }
+  }, [startTime])
+
   // Simulated processing progress timer (backend responds synchronously, so we simulate steps)
   useEffect(() => {
     if (!processing || processTimerRef.current) return
@@ -67,17 +97,6 @@ export default function Upload({ user, backendUrl, onLogout }) {
     }
   }, [processing])
 
-  const getElapsedTime = () => {
-    if (!startTime) return '00:00:00'
-    const now = new Date()
-    const diffMs = now - new Date(startTime)
-    const totalSeconds = Math.floor(diffMs / 1000)
-    const h = Math.floor(totalSeconds / 3600)
-    const m = Math.floor((totalSeconds % 3600) / 60)
-    const s = totalSeconds % 60
-    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
-  }
-
   const handleFileChange = (e) => {
     setFile(e.target.files[0])
     setError(null)
@@ -87,6 +106,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
     setUploadProgress(0)
     setProcessProgress(0)
     setStartTime(null)
+    setElapsedTime('00:00:00')
     setCompleted(false)
     setUploading(false)
     setProcessing(false)
@@ -103,6 +123,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
     setProcessProgress(0)
     setError(null)
     setResult(null)
+    setElapsedTime('00:00:00')
     setStartTime(new Date())
 
     // Use XMLHttpRequest to track upload progress
@@ -251,12 +272,17 @@ export default function Upload({ user, backendUrl, onLogout }) {
     setUploadProgress(0)
     setProcessProgress(0)
     setStartTime(null)
+    setElapsedTime('00:00:00')
     setCompleted(false)
     setUploading(false)
     setProcessing(false)
     if (processTimerRef.current) {
       clearInterval(processTimerRef.current)
       processTimerRef.current = null
+    }
+    if (elapsedTimerRef.current) {
+      clearInterval(elapsedTimerRef.current)
+      elapsedTimerRef.current = null
     }
   }
 
@@ -309,7 +335,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-slate-500">Date:</span>
-                <span className="text-white">{new Date(selectedTranscript.created_at).toLocaleString()}</span>
+                <span className="text-white">{new Date(selectedTranscript.created_at).toLocaleString('sr-SP', { timeZone: 'Europe/Belgrade' })}</span>
               </div>
               <div className="flex items-center gap-2 justify-end text-right">
                 <span className="text-slate-500">Name:</span>
@@ -407,7 +433,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
                   <div className="mt-3 pt-3 border-t border-white/5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-slate-400">Elapsed time</span>
-                      <span className="text-xs font-mono text-white">{getElapsedTime()}</span>
+                      <span className="text-xs font-mono text-white">{elapsedTime}</span>
                     </div>
                   </div>
                 </div>
