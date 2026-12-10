@@ -72,7 +72,11 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                   ) : (
                     <div className="flex items-center gap-2 mb-1">
                       <span className="font-medium text-white truncate">{t.custom_name || t.filename}</span>
-                      <span className="text-xs text-slate-500">{t.file_size ? (t.file_size / 1024 / 1024).toFixed(1) + ' MB' : ''}</span>
+                      {t.file_size && (
+                        <span className="text-xs text-slate-500">
+                          {`${(t.file_size / 1024 / 1024).toFixed(1)} MB`}
+                        </span>
+                      )}
                     </div>
                     <div className="text-xs text-slate-500">{date}</div>
                     {t.preview && (
