@@ -676,6 +676,32 @@ async def delete_note(note_id: int, username: str = Depends(authenticate)):
     return {"status": "deleted"}
 
 
+@app.post("/api/summarize")
+async def summarize_text(
+    transcript_text: str = Form(...),
+    summary_instructions: str = Form(None),
+    username: str = Depends(authenticate),
+):
+    """Regenerate summary for existing transcript with current settings."""
+    system_prompt = summary_instructions if summary_instructions else PSYCHOTHERAPIST_SYSTEM_PROMPT
+    
+    chunks = split_transcript_into_chunks(transcript_text, MAX_CHARS_PER_CHUNK)
+    
+    if len(chunks) == 1:
+        summary = summarize_chunk(chunks[0], True, True, 1, system_prompt)
+    else:
+        chunk_summaries = []
+        for i, chunk in enumerate(chunks):
+            summary_part = summarize_chunk(chunk, i == 0, i == len(chunks) - 1, len(chunks), system_prompt)
+            chunk_summaries.append(summary_part)
+        summary = combine_summaries(chunk_summaries, system_prompt)
+    
+    return {
+        "status": "success",
+        "summary": summary,
+    }
+
+
 @app.get("/api/export")
 async def export_all_data(username: str = Depends(authenticate)):
     conn = get_db()

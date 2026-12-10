@@ -136,7 +136,6 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     const formData = new FormData()
     formData.append('file', file)
 
-    // Pass summary instructions if available
     if (summarySettings?.instructions) {
       formData.append('summary_instructions', summarySettings.instructions)
     }
@@ -205,6 +204,35 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
 
     xhr.send(formData)
   }, [file, backendUrl, summarySettings])
+
+  const handleRegenerateSummary = useCallback(async (transcriptText) => {
+    try {
+      const formData = new FormData()
+      formData.append('transcript_text', transcriptText)
+      if (summarySettings?.instructions) {
+        formData.append('summary_instructions', summarySettings.instructions)
+      }
+
+      const response = await fetch(`${backendUrl}/api/summarize`, {
+        method: 'POST',
+        headers: {
+          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+        },
+        body: formData,
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        return data.summary
+      } else {
+        console.error('Regenerate failed:', response.status)
+        return null
+      }
+    } catch (e) {
+      console.error('Regenerate error:', e)
+      return null
+    }
+  }, [backendUrl, summarySettings])
 
   const handleRename = async (id, newName) => {
     try {
@@ -339,7 +367,12 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
           </button>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
             <TranscriptBox transcript={selectedTranscript.transcript} lang={lang} />
-            <SummaryBox summary={selectedTranscript.summary} lang={lang} />
+            <SummaryBox
+              summary={selectedTranscript.summary}
+              lang={lang}
+              transcript={selectedTranscript.transcript}
+              onRegenerate={handleRegenerateSummary}
+            />
           </div>
 
           <div className="glass-panel p-6">
