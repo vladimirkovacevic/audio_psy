@@ -25,7 +25,7 @@ export default function NotesSection({ user, backendUrl }) {
           setError('Failed to load notes')
         }
       })
-      .catch(() => setError('Failed to load notes'))
+      .catch((e) => setError(`Failed to load notes: ${e.message}`))
       .finally(() => setLoading(false))
   }
 
@@ -37,6 +37,7 @@ export default function NotesSection({ user, backendUrl }) {
     e.preventDefault()
     setError('')
     try {
+      console.log('Creating note to:', `${backendUrl}/api/notes`, 'title:', newTitle)
       const response = await fetch(`${backendUrl}/api/notes`, {
         method: 'POST',
         headers: {
@@ -45,16 +46,18 @@ export default function NotesSection({ user, backendUrl }) {
         },
         body: JSON.stringify({ title: newTitle, content: newContent }),
       })
+      const responseText = await response.text()
+      console.log('Create note response status:', response.status, 'body:', responseText)
       if (response.ok) {
-        const data = await response.json()
+        const data = JSON.parse(responseText)
         setNotes([data, ...setNotes])
         setNewTitle('')
         setNewContent('')
       } else {
-        setError('Failed to create note')
+        setError(`Failed to create note (${response.status}): ${responseText}`)
       }
     } catch (e) {
-      setError('Failed to create note')
+      setError(`Failed to create note: ${e.message}`)
     }
   }
 
