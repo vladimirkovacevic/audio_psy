@@ -145,7 +145,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
           const data = JSON.parse(xhr.responseText)
-          // Add new transcript to list immediately
+          // Add new transcript to list immediately so it appears without refresh
           setTranscripts(prev => [data, ...prev])
           setProcessProgress(100)
           setProcessing(false)
@@ -154,7 +154,8 @@ export default function Upload({ user, backendUrl, onLogout }) {
           setSelectedTranscript(data)
           // Switch to home view so user sees transcript in history list
           setViewMode('home')
-          fetchTranscripts()
+          // Don't call fetchTranscripts here - we already have the data locally
+          // It will be refreshed on next search or page navigation
         } catch (parseErr) {
           console.error('Parse error:', parseErr)
           setProcessing(false)
