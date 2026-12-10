@@ -1,23 +1,42 @@
 import { useState, useEffect } from 'react'
 import Login from './components/Login'
 import Upload from './components/Upload'
+import Settings from './components/Settings'
 
 export default function App() {
   const [view, setView] = useState('login')
   const [user, setUser] = useState(null)
   const [lang, setLang] = useState('sr')
+  const [summarySettings, setSummarySettings] = useState(null)
   const [initialized, setInitialized] = useState(false)
 
-  // Check for saved login and language on app load
+  // Check for saved login, language, and settings on app load
   useEffect(() => {
     const savedUser = localStorage.getItem('audio_psy_user')
     const savedLang = localStorage.getItem('audio_psy_lang')
+    const savedSettings = localStorage.getItem('audio_psy_settings')
     if (savedUser) {
       setUser(savedUser)
       setView('app')
     }
     if (savedLang) {
       setLang(savedLang)
+    }
+    if (savedSettings) {
+      setSummarySettings(JSON.parse(savedSettings))
+    } else {
+      // Default: GIRP format
+      setSummarySettings({
+        format: 'girp',
+        useCustom: false,
+        sections: [
+          { title: 'Goals', description: 'Client goals - short-term and long-term' },
+          { title: 'Intervention', description: 'Therapeutic interventions used' },
+          { title: 'Response', description: 'Client response to interventions' },
+          { title: 'Plan', description: 'Plan for next steps and follow-up' },
+        ],
+        instructions: null,
+      })
     }
     setInitialized(true)
   }, [])
@@ -57,6 +76,13 @@ export default function App() {
             setLang(newLang)
           }}
         />
+      ) : view === 'settings' ? (
+        <Settings
+          lang={lang}
+          summarySettings={summarySettings}
+          onSave={(settings) => setSummarySettings(settings)}
+          onBack={() => setView('app')}
+        />
       ) : (
         <Upload
           user={user}
@@ -71,6 +97,8 @@ export default function App() {
             localStorage.setItem('audio_psy_lang', newLang)
             setLang(newLang)
           }}
+          summarySettings={summarySettings}
+          onSettings={() => setView('settings')}
         />
       )}
     </div>

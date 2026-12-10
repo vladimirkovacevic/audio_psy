@@ -7,7 +7,7 @@ import { t } from '../i18n'
 import LanguageSelector from './LanguageSelector'
 import logoSrc from '../assets/logo.jpg'
 
-export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang }) {
+export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang, summarySettings, onSettings }) {
   const [file, setFile] = useState(null)
   const [uploading, setUploading] = useState(false)
   const [processing, setProcessing] = useState(false)
@@ -133,6 +133,14 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang 
     setElapsedTime('00:00:00')
     setStartTime(new Date())
 
+    const formData = new FormData()
+    formData.append('file', file)
+
+    // Pass summary instructions if available
+    if (summarySettings?.instructions) {
+      formData.append('summary_instructions', summarySettings.instructions)
+    }
+
     const xhr = new XMLHttpRequest()
 
     xhr.upload.addEventListener('progress', (event) => {
@@ -195,11 +203,8 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang 
     xhr.open('POST', `${backendUrl}/api/process`, true)
     xhr.setRequestHeader('Authorization', 'Basic ' + btoa('kat' + ':' + 'Individuacij4'))
 
-    const formData = new FormData()
-    formData.append('file', file)
-
     xhr.send(formData)
-  }, [file, backendUrl])
+  }, [file, backendUrl, summarySettings])
 
   const handleRename = async (id, newName) => {
     try {
@@ -295,15 +300,22 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang 
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
-      <div className="flex flex-col md:flex-row md:items-center justify-between mb-2">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
           <img src={logoSrc} alt="Logo" className="w-10 h-10 rounded-lg object-cover" />
           <h1 className="text-4xl font-bold text-white mb-0 tracking-tight">
             {lang === 'sr' ? 'TerapAI' : 'TherapyAI'}
           </h1>
         </div>
         <p className="text-slate-400 text-sm">{t('appTagline', lang)}</p>
-        <div className="flex items-center gap-4 mt-4 md:mt-0">
+        <div className="flex items-center gap-3 mt-4 md:mt-0">
+          <button
+            onClick={onSettings}
+            className="bg-dark-900 border border-white/10 text-white px-3 py-2 rounded-lg hover:bg-white/10 transition-colors text-sm"
+            title="Settings"
+          >
+            ⚙️
+          </button>
           <span className="text-xs font-medium text-psy-light bg-psy-blue/10 px-3 py-1 rounded-full border border-psy-blue/20">
             {user}
           </span>
