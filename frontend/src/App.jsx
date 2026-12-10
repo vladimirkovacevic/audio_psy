@@ -1,12 +1,27 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Login from './components/Login'
 import Upload from './components/Upload'
 
 export default function App() {
   const [view, setView] = useState('login')
   const [user, setUser] = useState(null)
+  const [initialized, setInitialized] = useState(false)
+
+  // Check for saved login on app load
+  useEffect(() => {
+    const savedUser = localStorage.getItem('audio_psy_user')
+    if (savedUser) {
+      setUser(savedUser)
+      setView('app')
+    }
+    setInitialized(true)
+  }, [])
 
   const backendUrl = import.meta.env.VITE_BACKEND_URL || ''
+
+  if (!initialized) {
+    return null
+  }
 
   if (!backendUrl) {
     return (
@@ -25,9 +40,17 @@ export default function App() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-dark-950 via-dark-900 to-dark-950">
       {view === 'login' ? (
-        <Login onLogin={(username) => { setUser(username); setView('app') }} />
+        <Login onLogin={(username) => {
+          localStorage.setItem('audio_psy_user', username)
+          setUser(username)
+          setView('app')
+        }} />
       ) : (
-        <Upload user={user} backendUrl={backendUrl} onLogout={() => { setUser(null); setView('login') }} />
+        <Upload user={user} backendUrl={backendUrl} onLogout={() => {
+          localStorage.removeItem('audio_psy_user')
+          setUser(null)
+          setView('login')
+        }} />
       )}
     </div>
   )

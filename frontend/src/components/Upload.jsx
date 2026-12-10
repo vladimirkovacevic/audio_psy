@@ -22,8 +22,14 @@ export default function Upload({ user, backendUrl, onLogout }) {
   const [viewMode, setViewMode] = useState('home') // 'home' | 'transcript'
   const processTimerRef = useRef(null)
   const elapsedTimerRef = useRef(null)
+  const justUploadedRef = useRef(false)
 
   const fetchTranscripts = useCallback(async () => {
+    // Don't overwrite local state if we just uploaded
+    if (justUploadedRef.current) {
+      justUploadedRef.current = false
+      return
+    }
     setLoadingHistory(true)
     try {
       const response = await fetch(`${backendUrl}/api/transcripts?search=${encodeURIComponent(searchQuery)}`, {
@@ -46,7 +52,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
     fetchTranscripts()
   }, [fetchTranscripts])
 
-  // Continuous elapsed time timer - runs while upload/processing/completed is active
+  // Continuous elapsed time timer
   useEffect(() => {
     if (!startTime) {
       if (elapsedTimerRef.current) {
@@ -74,7 +80,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
     }
   }, [startTime])
 
-  // Simulated processing progress timer (backend responds synchronously, so we simulate steps)
+  // Simulated processing progress timer
   useEffect(() => {
     if (!processing || processTimerRef.current) return
 
@@ -110,6 +116,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
     setCompleted(false)
     setUploading(false)
     setProcessing(false)
+    justUploadedRef.current = false
   }
 
   const handleUpload = useCallback(async (e) => {
@@ -126,7 +133,6 @@ export default function Upload({ user, backendUrl, onLogout }) {
     setElapsedTime('00:00:00')
     setStartTime(new Date())
 
-    // Use XMLHttpRequest to track upload progress
     const xhr = new XMLHttpRequest()
 
     xhr.upload.addEventListener('progress', (event) => {
@@ -145,17 +151,15 @@ export default function Upload({ user, backendUrl, onLogout }) {
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
           const data = JSON.parse(xhr.responseText)
-          // Add new transcript to list immediately so it appears without refresh
+          // Add new transcript to list immediately - mark so useEffect doesn't overwrite
+          justUploadedRef.current = true
           setTranscripts(prev => [data, ...prev])
           setProcessProgress(100)
           setProcessing(false)
           setCompleted(true)
           setResult(data)
           setSelectedTranscript(data)
-          // Switch to home view so user sees transcript in history list
           setViewMode('home')
-          // Don't call fetchTranscripts here - we already have the data locally
-          // It will be refreshed on next search or page navigation
         } catch (parseErr) {
           console.error('Parse error:', parseErr)
           setProcessing(false)
@@ -196,7 +200,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
     formData.append('file', file)
 
     xhr.send(formData)
-  }, [file, backendUrl, fetchTranscripts])
+  }, [file, backendUrl])
 
   const handleRename = async (id, newName) => {
     try {
@@ -277,6 +281,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
     setCompleted(false)
     setUploading(false)
     setProcessing(false)
+    justUploadedRef.current = false
     if (processTimerRef.current) {
       clearInterval(processTimerRef.current)
       processTimerRef.current = null
@@ -389,7 +394,7 @@ export default function Upload({ user, backendUrl, onLogout }) {
                 </p>
               </div>
 
-              {/* Progress indicators - only one at a time */}
+              {/* Progress indicators */}
               {(uploading || processing || completed) && startTime && (
                 <div className="bg-dark-900 rounded-xl p-4 border border-white/5">
                   {uploading && (
