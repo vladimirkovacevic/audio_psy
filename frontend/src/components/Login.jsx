@@ -24,11 +24,13 @@ export default function Login({ onLogin, lang, onChangeLang }) {
     }
   }
 
+  const appName = lang === 'sr' ? 'TerapAI' : 'TherapyAI'
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-dark-950 via-dark-900 to-dark-950 p-4">
       <div className="glass-panel p-8 md:p-12 max-w-md w-full mx-auto">
         <div className="flex justify-between items-center mb-8">
-          <h1 className="text-2xl font-bold text-white tracking-tight">TherapyAI</h1>
+          <h1 className="text-2xl font-bold text-white tracking-tight">{appName}</h1>
           <LanguageSelector lang={lang} onChange={onChangeLang} />
         </div>
         <p className="text-slate-400 text-sm mb-6">{t('appTagline', lang)}</p>

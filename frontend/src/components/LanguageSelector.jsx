@@ -17,7 +17,7 @@ export default function LanguageSelector({ lang, onChange }) {
       </button>
 
       {open && (
-        <div className="absolute bottom-full left-0 z-50 mt-1 bg-dark-900 border border-white/10 rounded-xl p-1 shadow-2xl min-w-[140px]">
+        <div className="absolute top-full left-0 z-50 mt-1 bg-dark-900 border border-white/10 rounded-xl p-1 shadow-2xl min-w-[140px]">
           {options.map((opt) => (
             <button
               key={opt.code}

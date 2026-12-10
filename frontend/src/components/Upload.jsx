@@ -5,6 +5,7 @@ import HistoryList from './HistoryList'
 import NotesSection from './NotesSection'
 import { t } from '../i18n'
 import LanguageSelector from './LanguageSelector'
+import logoSrc from '../assets/logo.jpg'
 
 export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang }) {
   const [file, setFile] = useState(null)
@@ -295,10 +296,13 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between mb-6">
-        <div>
-          <h1 className="text-3xl font-bold text-white mb-1">TherapyAI</h1>
-          <p className="text-slate-400">{t('appTagline', lang)}</p>
+        <div className="flex items-center gap-3">
+          <img src={logoSrc} alt="Logo" className="w-8 h-8 rounded-lg object-cover" />
+          <h1 className="text-3xl font-bold text-white mb-1 tracking-tight">
+            {lang === 'sr' ? 'TerapAI' : 'TherapyAI'}
+          </h1>
         </div>
+        <p className="text-slate-400">{t('appTagline', lang)}</p>
         <div className="flex items-center gap-4 mt-4 md:mt-0">
           <span className="text-xs font-medium text-psy-light bg-psy-blue/10 px-3 py-1 rounded-full border border-psy-blue/20">
             {user}

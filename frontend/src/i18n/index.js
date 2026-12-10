@@ -1,7 +1,7 @@
 const translations = {
   sr: {
     // App
-    appName: 'TherapyAI',
+    appName: 'TerapAI',
     appTagline: 'Transkripcija i psihoterapeutski sažetak',
     
     // Auth
