@@ -12,6 +12,8 @@ export default {
           blue: '#287BCB',    // Plava
           turquoise: '#16A6B5', // Tirkizna
           light: '#70B9F2',   // Svetloplava
+          500: '#287BCB',     // Plava - primary
+          600: '#0E2A47',     // Teget - secondary
         },
         dark: {
           800: '#1e293b',
