@@ -37,6 +37,10 @@ security = HTTPBasic()
 USERNAME = "kat"
 PASSWORD = "Individuacij4"
 
+# Max upload file size in MB (Groq Whisper limit is ~25MB)
+MAX_FILE_SIZE_MB = int(os.getenv("MAX_FILE_SIZE_MB", "25"))
+MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
+
 
 def authenticate(credentials: HTTPBasicCredentials = Depends(security)):
     correct_username = (credentials.username == USERNAME)
@@ -93,6 +97,16 @@ async def process_audio(
     Upload an audio file -> returns refined transcript + summary.
     The audio file is deleted immediately after processing (not saved permanently).
     """
+    # Check file size before saving
+    file.file.seek(0, 2)  # seek to end
+    file_size = file.file.tell()
+    file.file.seek(0)  # seek back to start
+    if file_size > MAX_FILE_SIZE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File too large. Maximum size is {MAX_FILE_SIZE_MB}MB. Your file is {file_size / (1024*1024):.1f}MB.",
+        )
+
     # Save uploaded file to a temporary location
     suffix = Path(file.filename or "audio").suffix
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
