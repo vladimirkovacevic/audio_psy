@@ -106,7 +106,7 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                 className={`px-2 py-1 rounded-full text-xs font-medium border transition-all ${
                   selectedLabel?.id === label.id
                     ? 'bg-white/20 border-white text-white'
-                    : `bg-dark-900 border-${label.color}20 text-${label.color} border-${label.color}40 hover:bg-${label.color}10`
+                    : ``bg-dark-900 border-${label.color}20 text-${label.color} border-${label.color}40 hover:bg-${label.color}10``
                 }`}
               >
                 {label.name}
@@ -181,7 +181,7 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                                   key={label.id}
                                   onClick={(e) => { e.stopPropagation(); handleAddLabelToTranscript(tItem.id, label.id) }}
                                   className={`px-2 py-1 rounded text-xs font-medium border transition-all ${
-                                    bg-dark-900 border-${label.color}20 text-${label.color} border-${label.color}40 hover:bg-${label.color}10
+                                    `bg-dark-900 border-${label.color}20 text-${label.color} border-${label.color}40 hover:bg-${label.color}10`
                                   }`}
                                 >
                                   {label.name}
