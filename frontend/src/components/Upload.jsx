@@ -15,7 +15,6 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
   const [uploadProgress, setUploadProgress] = useState(0)
   const [processProgress, setProcessProgress] = useState(0)
   const [startTime, setStartTime] = useState(null)
-  const [summaryText, setSummaryText] = useState(null)
   const [elapsedTime, setElapsedTime] = useState('00:00:00')
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
@@ -24,10 +23,11 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedTranscript, setSelectedTranscript] = useState(null)
   const [viewMode, setViewMode] = useState('home')
-  const [regenerating, setRegenerating] = useState(false)
   const processTimerRef = useRef(null)
   const elapsedTimerRef = useRef(null)
   const justUploadedRef = useRef(false)
+  const [labels, setLabels] = useState([])
+  const [selectedLabel, setSelectedLabel] = useState(null)
 
   const fetchTranscripts = useCallback(async () => {
     if (justUploadedRef.current) {
@@ -36,7 +36,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     }
     setLoadingHistory(true)
     try {
-      const response = await fetch(`${backendUrl}/api/transcripts?search=${encodeURIComponent(searchQuery)}`, {
+      const response = await fetch(`${backendUrl}/api/transcripts?search=${encodeURIComponent(searchQuery)}&label=${selectedLabel?.id || ''}`, {
         headers: {
           Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
         },
@@ -50,7 +50,27 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     } finally {
       setLoadingHistory(false)
     }
-  }, [backendUrl, searchQuery])
+  }, [backendUrl, searchQuery, selectedLabel])
+
+  const fetchLabels = async () => {
+    try {
+      const response = await fetch(`${backendUrl}/api/labels`, {
+        headers: {
+          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+        },
+      })
+      if (response.ok) {
+        const data = await response.json()
+        setLabels(data)
+      }
+    } catch (e) {
+      console.error('Failed to load labels', e)
+    }
+  }
+
+  useEffect(() => {
+    fetchLabels()
+  }, [backendUrl])
 
   // Always fetch transcripts on mount (including when returning from settings)
   useEffect(() => {
@@ -64,11 +84,11 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     setUploadProgress(0)
     setProcessProgress(0)
     setStartTime(null)
-    setSummaryText(null)
     setElapsedTime('00:00:00')
     fetchTranscripts()
   }, [fetchTranscripts])
 
+  // Elapsed time timer
   useEffect(() => {
     if (!startTime) {
       if (elapsedTimerRef.current) {
@@ -96,6 +116,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     }
   }, [startTime])
 
+  // Processing progress timer
   useEffect(() => {
     if (!processing || processTimerRef.current) return
 
@@ -128,7 +149,6 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     setProcessProgress(0)
     setStartTime(null)
     setElapsedTime('00:00:00')
-    setSummaryText(null)
     setCompleted(false)
     setUploading(false)
     setProcessing(false)
@@ -181,7 +201,6 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
           setCompleted(true)
           setResult(data)
           setSelectedTranscript(data)
-          setSummaryText(data.summary)
           setViewMode('transcript')
         } catch (parseErr) {
           console.error('Parse error:', parseErr)
@@ -441,6 +460,14 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
               </div>
             </div>
           </div>
+
+          {/* Notes section for this transcript */}
+          <NotesSection
+            user={user}
+            backendUrl={backendUrl}
+            lang={lang}
+            transcriptId={selectedTranscript.id}
+          />
         </>
       )}
 
@@ -546,9 +573,17 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
             setSearchQuery={setSearchQuery}
             lang={lang}
             backendUrl={backendUrl}
+            labels={labels}
+            setLabels={setLabels}
+            selectedLabel={selectedLabel}
+            setSelectedLabel={setSelectedLabel}
           />
 
-          <NotesSection user={user} backendUrl={backendUrl} lang={lang} />
+          <NotesSection
+            user={user}
+            backendUrl={backendUrl}
+            lang={lang}
+          />
         </>
       )}
     </div>

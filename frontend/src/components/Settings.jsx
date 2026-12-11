@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { t } from '../i18n'
+import LabelBadge from './LabelBadge'
 
 const FORMATS = [
   { code: 'narrative', key: 'formatNarrative', desc: 'descriptionNarrative' },
@@ -23,17 +24,43 @@ const DEFAULT_ATP_SECTIONS = [
   { title: 'Progress made', description: 'Progress made since the previous session, with subsections for different areas of progress' },
 ]
 
-export default function Settings({ lang, summarySettings, onSave, onBack }) {
+export default function Settings({ lang, summarySettings, onSave, onBack, backendUrl }) {
   const [format, setFormat] = useState(summarySettings.format || 'girp')
   const [useCustom, setUseCustom] = useState(summarySettings.useCustom || false)
   const [sections, setSections] = useState(summarySettings.sections || DEFAULT_GIRP_SECTIONS)
   const [saved, setSaved] = useState(false)
+  const [labels, setLabels] = useState([])
+  const [newLabelName, setNewLabelName] = useState('')
+  const [newLabelColor, setNewLabelColor] = useState('#287BCB')
+  const [editingLabelId, setEditingLabelId] = useState(null)
+  const [editLabelName, setEditLabelName] = useState('')
+  const [editLabelColor, setEditLabelColor] = useState('#287BCB')
 
   useEffect(() => {
     if (!useCustom) {
       setSections(getDefaultSections(format))
     }
   }, [format, useCustom])
+
+  useEffect(() => {
+    fetchLabels()
+  }, [])
+
+  const fetchLabels = async () => {
+    try {
+      const response = await fetch(backendUrl + '/api/labels', {
+        headers: {
+          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+        },
+      })
+      if (response.ok) {
+        const data = await response.json()
+        setLabels(data)
+      }
+    } catch (e) {
+      console.error('Failed to load labels', e)
+    }
+  }
 
   const getDefaultSections = (fmt) => {
     switch (fmt) {
@@ -125,6 +152,7 @@ SUMMARY:
       dap: 'DAP',
       birp: 'BIRP',
       girp: 'GIRP',
+      atp: 'ATP',
     }
 
     const sectionsText = getDefaultSections(format)
@@ -175,6 +203,66 @@ SUMMARY:
     setTimeout(() => setSaved(false), 2000)
   }
 
+  const handleAddLabel = async () => {
+    if (!newLabelName.trim()) return
+    try {
+      const response = await fetch(backendUrl + '/api/labels', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ name: newLabelName, color: newLabelColor }),
+      })
+      if (response.ok) {
+        const data = await response.json()
+        setLabels([data, ...labels])
+        setNewLabelName('')
+        setNewLabelColor('#287BCB')
+      }
+    } catch (e) {
+      console.error('Failed to create label', e)
+    }
+  }
+
+  const handleUpdateLabel = async (id) => {
+    if (!editLabelName.trim()) return
+    try {
+      const response = await fetch(`http://localhost:8000/api/labels/${id}`, {
+        method: 'PUT',
+        headers: {
+          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ name: editLabelName, color: editLabelColor }),
+      })
+      if (response.ok) {
+        const data = await response.json()
+        setLabels(labels.map(l => l.id === id ? data : l))
+        setEditingLabelId(null)
+      }
+    } catch (e) {
+      console.error('Failed to update label', e)
+    }
+  }
+
+  const handleDeleteLabel = async (id) => {
+    if (!window.confirm('Delete this label?')) return
+    try {
+      const response = await fetch(`http://localhost:8000/api/labels/${id}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+        },
+      })
+      if (response.ok) {
+        setLabels(labels.filter(l => l.id !== id))
+      }
+    } catch (e) {
+      console.error('Failed to delete label', e)
+    }
+  }
+
   const formatNames = {
     sr: {
       narrative: 'Narrative',
@@ -190,6 +278,7 @@ SUMMARY:
       dap: 'DAP',
       birp: 'BIRP',
       girp: 'GIRP',
+      atp: 'ATP',
     },
   }
 
@@ -207,6 +296,7 @@ SUMMARY:
         </div>
 
         <div className="glass-panel p-8">
+          {/* Summary Format */}
           <div className="mb-8">
             <h2 className="text-lg font-semibold text-white mb-4">{t('summaryFormat', lang)}</h2>
             <p className="text-slate-400 text-sm mb-4">{t('summaryFormatLabel', lang)}</p>
@@ -234,6 +324,7 @@ SUMMARY:
             </div>
           </div>
 
+          {/* Custom Sections */}
           <div className="mb-8">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-lg font-semibold text-white">{t('customSections', lang)}</h2>
@@ -287,6 +378,95 @@ SUMMARY:
             )}
           </div>
 
+          {/* Labels Management */}
+          <div className="mb-8">
+            <h2 className="text-lg font-semibold text-white mb-4">{t('labels', lang)}</h2>
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  placeholder={t('labelName', lang)}
+                  value={newLabelName}
+                  onChange={(e) => setNewLabelName(e.target.value)}
+                  className="input-field text-sm flex-1"
+                />
+                <input
+                  type="color"
+                  value={newLabelColor}
+                  onChange={(e) => setNewLabelColor(e.target.value)}
+                  className="w-8 h-8 rounded-lg border-0 cursor-pointer"
+                />
+                <button
+                  onClick={handleAddLabel}
+                  className="text-psy-blue hover:text-psy-light text-sm px-3 py-2"
+                >
+                  {t('addLabel', lang)}
+                </button>
+              </div>
+              {labels.length > 0 && (
+                <div className="space-y-2">
+                  {labels.map((label) => (
+                    <div key={label.id} className="flex items-center justify-between p-3 bg-dark-900 border border-white/5 rounded-lg">
+                      <div className="flex items-center gap-3">
+                        <LabelBadge label={label} />
+                        {editingLabelId === label.id ? (
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={editLabelName}
+                              onChange={(e) => setEditLabelName(e.target.value)}
+                              className="input-field text-sm w-32"
+                            />
+                            <input
+                              type="color"
+                              value={editLabelColor}
+                              onChange={(e) => setEditLabelColor(e.target.value)}
+                              className="w-8 h-8 rounded-lg border-0 cursor-pointer"
+                            />
+                            <button
+                              onClick={() => handleUpdateLabel(label.id)}
+                              className="text-xs font-medium text-psy-blue hover:text-psy-light"
+                            >
+                              Save
+                            </button>
+                            <button
+                              onClick={() => setEditingLabelId(null)}
+                              className="text-xs font-medium text-slate-500 hover:text-slate-300 ml-2"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => {
+                                setEditLabelName(label.name)
+                                setEditLabelColor(label.color)
+                                setEditingLabelId(label.id)
+                              }}
+                              className="text-slate-400 hover:text-psy-light"
+                              title="Edit"
+                            >
+                              ✏️
+                            </button>
+                            <button
+                              onClick={() => handleDeleteLabel(label.id)}
+                              className="text-slate-400 hover:text-red-400"
+                              title="Delete"
+                            >
+                              🗑️
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Actions */}
           <div className="flex gap-3 pt-6 border-t border-white/10">
             <button
               onClick={handleReset}

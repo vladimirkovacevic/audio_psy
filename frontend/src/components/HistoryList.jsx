@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { t } from '../i18n'
+import LabelBadge from './LabelBadge'
 
-export default function HistoryList({ transcripts, onSelect, onRename, onDelete, searchQuery, setSearchQuery, lang, backendUrl }) {
+export default function HistoryList({ transcripts, onSelect, onRename, onDelete, searchQuery, setSearchQuery, lang, backendUrl, labels, setLabels, selectedLabel, setSelectedLabel }) {
   const [editingId, setEditingId] = useState(null)
   const [editName, setEditName] = useState('')
 
@@ -24,30 +25,20 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
     }
   }
 
-  const handleExport = async () => {
-    try {
-      const response = await fetch(`${backendUrl}/api/export`, {
-        headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
-        },
-      })
-      if (response.ok) {
-        const blob = await response.blob()
-        const url = window.URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = response.headers.get('content-disposition')?.match(/filename="(.+)"/)?.[1] || 'export.zip'
-        document.body.appendChild(a)
-        a.click()
-        window.URL.revokeObjectURL(url)
-        document.body.removeChild(a)
-      } else {
-        alert(t('failedToLoad', lang))
-      }
-    } catch (e) {
-      alert(t('failedToLoad', lang))
+  const handleFilterByLabel = (label) => {
+    if (selectedLabel?.id === label.id) {
+      setSelectedLabel(null)
+    } else {
+      setSelectedLabel(label)
     }
   }
+
+  const filteredTranscripts = transcripts.filter(t => {
+    if (selectedLabel && !t.labels?.some(l => l.id === selectedLabel.id)) {
+      return false
+    }
+    return true
+  })
 
   return (
     <div className="glass-panel p-6 mb-8">
@@ -58,11 +49,28 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={handleExport}
-            className="bg-psy-blue hover:bg-psy-light text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors flex items-center gap-1"
+            onClick={() => setSelectedLabel(null)}
+            className={`text-xs font-semibold px-3 py-2 rounded-lg transition-colors ${
+              !selectedLabel ? 'bg-psy-blue/20 text-psy-light border-psy-blue/20' : 'bg-dark-900 border-white/10 text-slate-300 hover:border-white/30'
+            }`}
           >
-            {t('exportAll', lang)}
+            {t('filterByLabel', lang)}
           </button>
+          <div className="flex items-center gap-1 overflow-x-auto pb-1">
+            {labels.map((label) => (
+              <button
+                key={label.id}
+                onClick={() => handleFilterByLabel(label)}
+                className={`px-2 py-1 rounded-full text-xs font-medium border transition-all ${
+                  selectedLabel?.id === label.id
+                    ? 'bg-white/20 border-white text-white'
+                    : `bg-dark-900 border-${label.color}20 text-${label.color} border-${label.color}40 hover:bg-${label.color}10`
+                }`}
+              >
+                {label.name}
+              </button>
+            ))}
+          </div>
           <div className="relative">
             <input
               type="text"
@@ -76,13 +84,13 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
         </div>
       </div>
 
-      {transcripts.length === 0 ? (
+      {filteredTranscripts.length === 0 ? (
         <div className="text-center py-8 text-slate-500">
-          {t('noTranscripts', lang)}
+          {selectedLabel ? `No transcripts with label "${selectedLabel.name}"` : t('noTranscripts', lang)}
         </div>
       ) : (
         <div className="space-y-3">
-          {transcripts.map((tItem) => {
+          {filteredTranscripts.map((tItem) => {
             const isEditing = editingId === tItem.id
             const date = new Date(tItem.created_at).toLocaleString('sr-SP', {
               timeZone: 'Europe/Belgrade',
@@ -113,6 +121,11 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                             {`${(tItem.file_size / 1024 / 1024).toFixed(1)} MB`}
                           </span>
                         )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 mt-1">
+                        {tItem.labels?.map((label) => (
+                          <LabelBadge key={label.id} label={label} />
+                        ))}
                       </div>
                       <div className="text-xs text-slate-500">{date}</div>
                       {tItem.preview && (

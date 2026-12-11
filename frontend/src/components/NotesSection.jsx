@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { t } from '../i18n'
+import LabelBadge from './LabelBadge'
 
-export default function NotesSection({ user, backendUrl, lang }) {
+export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
   const [notes, setNotes] = useState([])
   const [loading, setLoading] = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -9,11 +10,16 @@ export default function NotesSection({ user, backendUrl, lang }) {
   const [editContent, setEditContent] = useState('')
   const [newTitle, setNewTitle] = useState('')
   const [newContent, setNewContent] = useState('')
+  const [newLabelIds, setNewLabelIds] = useState([])
   const [error, setError] = useState('')
+  const [labels, setLabels] = useState([])
 
   const fetchNotes = () => {
     setLoading(true)
-    fetch(`${backendUrl}/api/notes`, {
+    const url = transcriptId
+      ? `${backendUrl}/api/transcripts/${transcriptId}/notes`
+      : `${backendUrl}/api/notes`
+    fetch(url, {
       headers: {
         Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
       },
@@ -30,15 +36,34 @@ export default function NotesSection({ user, backendUrl, lang }) {
       .finally(() => setLoading(false))
   }
 
+  const fetchLabels = () => {
+    fetch(`${backendUrl}/api/labels`, {
+      headers: {
+        Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+      },
+    })
+      .then(async (res) => {
+        if (res.ok) {
+          const data = await res.json()
+          setLabels(data)
+        }
+      })
+      .catch(() => {})
+  }
+
   useEffect(() => {
     fetchNotes()
-  }, [backendUrl])
+    fetchLabels()
+  }, [backendUrl, transcriptId])
 
   const handleSaveNote = async (e) => {
     e.preventDefault()
     setError('')
     try {
-      const response = await fetch(`${backendUrl}/api/notes`, {
+      const url = transcriptId
+        ? `${backendUrl}/api/transcripts/${transcriptId}/notes`
+        : `${backendUrl}/api/notes`
+      const response = await fetch(url, {
         method: 'POST',
         headers: {
           Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
@@ -49,9 +74,21 @@ export default function NotesSection({ user, backendUrl, lang }) {
       const responseText = await response.text()
       if (response.ok) {
         const data = JSON.parse(responseText)
+        // Assign labels if any
+        if (newLabelIds.length > 0) {
+          for (const labelId of newLabelIds) {
+            await fetch(`${backendUrl}/api/labels/${labelId}/notes/${data.id}`, {
+              method: 'POST',
+              headers: {
+                Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+              },
+            })
+          }
+        }
         setNotes([data, ...notes])
         setNewTitle('')
         setNewContent('')
+        setNewLabelIds([])
       } else {
         setError(`${t('failedToCreateNote', lang)} (${response.status}): ${responseText}`)
       }
@@ -62,7 +99,7 @@ export default function NotesSection({ user, backendUrl, lang }) {
 
   const handleUpdateNote = async (id) => {
     try {
-      const response = await fetch(`${backendUrl}/api/notes/${id}`, {
+      const response = await fetch(`${backendUrl}/api/notes/${note_id ? note_id : id}`, {
         method: 'PUT',
         headers: {
           Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
@@ -85,7 +122,10 @@ export default function NotesSection({ user, backendUrl, lang }) {
   const handleDeleteNote = async (id) => {
     if (!window.confirm(t('confirmDeleteNote', lang))) return
     try {
-      const response = await fetch(`${backendUrl}/api/notes/${id}`, {
+      const url = transcriptId
+        ? `${backendUrl}/api/transcripts/${transcriptId}/notes/${id}`
+        : `${backendUrl}/api/notes/${id}`
+      const response = await fetch(url, {
         method: 'DELETE',
         headers: {
           Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
@@ -101,6 +141,10 @@ export default function NotesSection({ user, backendUrl, lang }) {
     }
   }
 
+  const toggleLabel = (labelId) => {
+    setNewLabelIds(prev => prev.includes(labelId) ? prev.filter(id => id !== labelId) : [...prev, labelId])
+  }
+
   return (
     <div className="glass-panel p-6 mb-8">
       <div className="flex items-center justify-between mb-4">
@@ -108,6 +152,12 @@ export default function NotesSection({ user, backendUrl, lang }) {
           <span className="text-psy-light">📝</span>
           <h3 className="font-semibold text-white">{t('personalNotes', lang)}</h3>
         </div>
+        <button
+          onClick={() => fetchLabels()}
+          className="text-xs font-medium text-psy-blue hover:text-psy-light bg-psy-blue/10 px-2 py-1 rounded border border-psy-blue/20"
+        >
+          ↻
+        </button>
       </div>
 
       {error && (
@@ -116,7 +166,7 @@ export default function NotesSection({ user, backendUrl, lang }) {
         </div>
       )}
 
-
+      {/* Notes list */}
       {notes.length === 0 ? (
         <div className="text-center py-6 text-slate-500">
           {t('noNotes', lang)}
@@ -163,6 +213,18 @@ export default function NotesSection({ user, backendUrl, lang }) {
                         <span className="text-xs text-slate-500">
                           {new Date(note.updated_at).toLocaleString('sr-SP', { timeZone: 'Europe/Belgrade', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                         </span>
+                        {note.labels && note.labels.length > 0 && (
+                          <span className="ml-2">
+                            {note.labels.map((label) => (
+                              <LabelBadge key={label.id} label={label} />
+                            ))}
+                          </span>
+                        )}
+                        {note.transcript_id && (
+                          <span className="ml-2 text-xs text-psy-light bg-psy-blue/10 border border-psy-blue/20 px-2 py-0.5 rounded">
+                            {t('linkedToTranscript', lang)}
+                          </span>
+                        )}
                       </div>
                       <div className="text-sm text-slate-300 whitespace-pre-wrap">{note.content}</div>
                     </div>
@@ -194,30 +256,56 @@ export default function NotesSection({ user, backendUrl, lang }) {
         </div>
       )}
 
-      {/* New note form - placed below existing notes */}
-      {notes.length > 0 && (
-        <div className="mt-6 pt-6 border-t border-white/5">
-          <h4 className="text-sm font-medium text-slate-400 mb-3 uppercase tracking-wider">{t('newNote', lang)}</h4>
-          <form onSubmit={handleSaveNote} className="space-y-3">
-            <input
-              type="text"
-              placeholder={t('noteTitle', lang)}
-              className="input-field text-sm"
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-            />
-            <textarea
-              placeholder={t('writeNotes', lang)}
-              className="input-field text-sm min-h-[80px]"
-              value={newContent}
-              onChange={(e) => setNewContent(e.target.value)}
-            />
-            <button type="submit" className="btn-primary w-auto px-6">
-              {t('saveNote', lang)}
-            </button>
-          </form>
-        </div>
-      )}
+      {/* New note form */}
+      {notes.length > 0 || true}
+      <div className="mt-6 pt-6 border-t border-white/5">
+        <h4 className="text-sm font-medium text-slate-400 mb-3 uppercase tracking-wider">{t('newNote', lang)}</h4>
+        <form onSubmit={handleSaveNote} className="space-y-3">
+          <input
+            type="text"
+            placeholder={t('noteTitle', lang)}
+            className="input-field text-sm"
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+          />
+          <textarea
+            placeholder={t('writeNotes', lang)}
+            className="input-field text-sm min-h-[80px]"
+            value={newContent}
+            onChange={(e) => setNewContent(e.target.value)}
+          />
+          <div className="flex items-center gap-3">
+            <label className="text-xs text-slate-400 cursor-pointer flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={newLabelIds.length > 0}
+                className="rounded bg-dark-900 border-white/20 text-psy-blue focus:ring-psy-blue"
+              />
+              {t('labels', lang)}
+            </label>
+            {labels.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {labels.map((label) => (
+                  <button
+                    key={label.id}
+                    onClick={() => toggleLabel(label.id)}
+                    className={`px-2 py-1 rounded text-xs font-medium border transition-all ${
+                      newLabelIds.includes(label.id)
+                        ? 'bg-white/20 border-white text-white'
+                        : `bg-dark-900 border-${label.color}20 text-${label.color} border-${label.color}40`
+                    }`}
+                  >
+                    {label.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <button type="submit" className="btn-primary w-auto px-6">
+            {t('saveNote', lang)}
+          </button>
+        </form>
+      </div>
     </div>
   )
 }

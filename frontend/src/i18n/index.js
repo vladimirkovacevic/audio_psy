@@ -66,6 +66,16 @@ const translations = {
     // Language
     language: 'Jezik',
     exportAll: 'Izvezi sve',
+    labels: 'Etikete',
+    labelName: 'Naziv etikete',
+    labelColor: 'Boja',
+    addLabel: 'Dodaj etiketu',
+    manageLabels: 'Upravljaj etiketama',
+    filterByLabel: 'Filtriraj po etiketi',
+    notesForTranscript: 'Beleske za ovaj transkript',
+    addNoteToTranscript: 'Dodaj belešku za ovaj transkript',
+    linkedToTranscript: 'Povezano sa transkriptom',
+    labelColorPlaceholder: 'Izaberi boju',
     serbian: 'Српски',
     english: 'English',
     
@@ -181,6 +191,16 @@ const translations = {
     // Language
     language: 'Language',
     exportAll: 'Export all',
+    labels: 'Labels',
+    labelName: 'Label name',
+    labelColor: 'Color',
+    addLabel: 'Add label',
+    manageLabels: 'Manage labels',
+    filterByLabel: 'Filter by label',
+    notesForTranscript: 'Notes for this transcript',
+    addNoteToTranscript: 'Add note to this transcript',
+    linkedToTranscript: 'Linked to transcript',
+    labelColorPlaceholder: 'Choose color',
     serbian: 'Српски',
     english: 'English',
     
