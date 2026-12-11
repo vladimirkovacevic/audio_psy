@@ -107,7 +107,7 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                       selectedLabel?.id === label.id
                         ? 'bg-white/20 border-white text-white'
                         : 'bg-dark-900 border-' + label.color + '20 text-' + label.color + ' border-' + label.color + '40 hover:bg-' + label.color + '10'
-                })}
+                }`}
               >
                 {label.name}
               </button>
