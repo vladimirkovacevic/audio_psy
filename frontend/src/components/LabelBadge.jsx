@@ -14,19 +14,24 @@ export default function LabelBadge({ label, onRemove, onClick, small = false }) 
     if (onRemove) onRemove(label)
   }
 
+  const className = `inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-medium border transition-all ${
+    hovered
+      ? 'opacity-90 scale-105'
+      : 'opacity-100 scale-100'
+  }`
+
+  const style = {
+    backgroundColor: label.color + '15',
+    borderColor: label.color + '40',
+    color: label.color,
+  }
+
   return (
     <span
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-medium border transition-all ${
-        hovered
-          ? 'opacity-90 scale-105'
-          : 'opacity-100 scale-100'
-      }` style={{
-        backgroundColor: label.color + '15',
-        borderColor: label.color + '40',
-        color: label.color
-      }}
+      className={className}
+      style={style}
     >
       {label.name}
       {onRemove && hovered && (
