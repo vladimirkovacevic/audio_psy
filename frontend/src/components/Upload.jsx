@@ -15,6 +15,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
   const [uploadProgress, setUploadProgress] = useState(0)
   const [processProgress, setProcessProgress] = useState(0)
   const [startTime, setStartTime] = useState(null)
+  const [summaryText, setSummaryText] = useState(null)
   const [elapsedTime, setElapsedTime] = useState('00:00:00')
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
@@ -63,6 +64,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     setUploadProgress(0)
     setProcessProgress(0)
     setStartTime(null)
+    setSummaryText(null)
     setElapsedTime('00:00:00')
     fetchTranscripts()
   }, [fetchTranscripts])
@@ -126,6 +128,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     setProcessProgress(0)
     setStartTime(null)
     setElapsedTime('00:00:00')
+    setSummaryText(null)
     setCompleted(false)
     setUploading(false)
     setProcessing(false)
@@ -178,6 +181,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
           setCompleted(true)
           setResult(data)
           setSelectedTranscript(data)
+          setSummaryText(data.summary)
           setViewMode('transcript')
         } catch (parseErr) {
           console.error('Parse error:', parseErr)
@@ -239,6 +243,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
         const data = await response.json()
         setSelectedTranscript(prev => ({ ...prev, summary: data.summary }))
         setResult(prev => ({ ...prev, summary: data.summary }))
+        setSummaryText(data.summary)
         return data.summary
       } else {
         console.error('Regenerate failed:', response.status)
@@ -386,7 +391,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
             <TranscriptBox transcript={selectedTranscript.transcript} lang={lang} />
             <SummaryBox
-              summary={selectedTranscript.summary}
+              summary={summaryText || selectedTranscript.summary}
               lang={lang}
               transcript={selectedTranscript.transcript}
               onRegenerate={handleRegenerateSummary}

@@ -182,6 +182,7 @@ SUMMARY:
       dap: 'DAP',
       birp: 'BIRP',
       girp: 'GIRP',
+      atp: 'ATP',
     },
     en: {
       narrative: 'Narrative',
