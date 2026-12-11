@@ -11,6 +11,7 @@ import zipfile
 import secrets
 import logging
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from typing import Optional, List
 
@@ -45,6 +46,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+BELGRADE_TZ = ZoneInfo("Europe/Belgrade")
 
 security = HTTPBasic()
 
