@@ -7,6 +7,7 @@ const FORMATS = [
   { code: 'dap', key: 'formatDAP', desc: 'descriptionDAP' },
   { code: 'birp', key: 'formatBIRP', desc: 'descriptionBIRP' },
   { code: 'girp', key: 'formatGIRP', desc: 'descriptionGIRP' },
+  { code: 'atp', key: 'formatATP', desc: 'descriptionATP' },
 ]
 
 const DEFAULT_GIRP_SECTIONS = [
@@ -14,6 +15,12 @@ const DEFAULT_GIRP_SECTIONS = [
   { title: 'Intervention', description: 'Techniques and methods used during the session' },
   { title: 'Response', description: 'Client reaction to interventions - verbal and non-verbal' },
   { title: 'Plan', description: 'Next steps, homework, and follow-up actions' },
+]
+
+const DEFAULT_ATP_SECTIONS = [
+  { title: 'Action items for next time', description: 'Concrete, actionable steps the client should take before the next session' },
+  { title: 'Top 3 things to remember', description: 'The most important insights or takeaways from this session' },
+  { title: 'Progress made', description: 'Progress made since the previous session, with subsections for different areas of progress' },
 ]
 
 export default function Settings({ lang, summarySettings, onSave, onBack }) {
@@ -59,6 +66,12 @@ export default function Settings({ lang, summarySettings, onSave, onBack }) {
           { title: 'Intervention', description: 'Therapeutic interventions used' },
           { title: 'Response', description: 'Client response to interventions' },
           { title: 'Plan', description: 'Plan for next steps and follow-up' },
+        ]
+      case 'atp':
+        return [
+          { title: 'Action items for next time', description: 'Concrete, actionable steps the client should take before the next session' },
+          { title: 'Top 3 things to remember', description: 'The most important insights or takeaways from this session' },
+          { title: 'Progress made', description: 'Progress made since the previous session, with subsections for different areas of progress' },
         ]
     }
   }
