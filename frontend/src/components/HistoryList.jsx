@@ -34,13 +34,6 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
     }
   }
 
-  const filteredTranscripts = transcripts.filter(t => {
-    if (selectedLabel && !t.labels?.some(l => l.id === selectedLabel.id)) {
-      return false
-    }
-    return true
-  })
-
   const handleAddLabelToTranscript = async (transcriptId, labelId) => {
     try {
       const response = await fetch(`${backendUrl}/api/labels/${labelId}/transcripts/${transcriptId}`, {
@@ -56,6 +49,7 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
           }
           return t
         }))
+        setAddingLabelToTranscript(null)
       }
     } catch (e) {
       console.error('Failed to add label to transcript', e)
@@ -64,24 +58,29 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
 
   const handleRemoveLabelFromTranscript = async (transcriptId, labelId) => {
     try {
-      const response = await fetch(`${backendUrl}/api/labels/${labelId}/transcripts/${transcriptId}`, {
+      await fetch(`${backendUrl}/api/labels/${labelId}/transcripts/${transcriptId}`, {
         method: 'DELETE',
         headers: {
           Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
         },
       })
-      if (response.ok) {
-        setTranscripts(prev => prev.map(t => {
-          if (t.id === transcriptId) {
-            return { ...t, labels: (t.labels || []).filter(l => l.id !== labelId) }
-          }
-          return t
-        }))
-      }
+      setTranscripts(prev => prev.map(t => {
+        if (t.id === transcriptId) {
+          return { ...t, labels: (t.labels || []).filter(l => l.id !== labelId) }
+        }
+        return t
+      }))
     } catch (e) {
       console.error('Failed to remove label from transcript', e)
     }
   }
+
+  const filteredTranscripts = transcripts.filter(t => {
+    if (selectedLabel && !t.labels?.some(l => l.id === selectedLabel.id)) {
+      return false
+    }
+    return true
+  })
 
   return (
     <div className="glass-panel p-6 mb-8">
@@ -140,6 +139,8 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
               day: 'numeric', month: 'short', year: 'numeric',
               hour: '2-digit', minute: '2-digit'
             })
+            const showLabelDropdown = addingLabelToTranscript === tItem.id
+
             return (
               <div key={tItem.id} className="bg-dark-900 border border-white/5 rounded-xl p-4 flex items-center justify-between group hover:border-white/10 transition-colors cursor-pointer"
                 onClick={() => !isEditing && onSelect(tItem)}
@@ -169,6 +170,26 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                         {tItem.labels?.map((label) => (
                           <LabelBadge key={label.id} label={label} />
                         ))}
+                        {showLabelDropdown && (
+                          <div className="flex items-center gap-1">
+                            <label className="text-xs text-slate-500 cursor-pointer flex items-center gap-1">
+                              <span>+</span>
+                            </label>
+                            <div className="flex gap-1">
+                              {labels.filter(l => !tItem.labels?.some(tl => tl.id === l.id)).map((label) => (
+                                <button
+                                  key={label.id}
+                                  onClick={(e) => { e.stopPropagation(); handleAddLabelToTranscript(tItem.id, label.id) }}
+                                  className={`px-2 py-1 rounded text-xs font-medium border transition-all ${
+                                    bg-dark-900 border-${label.color}20 text-${label.color} border-${label.color}40 hover:bg-${label.color}10
+                                  }`}
+                                >
+                                  {label.name}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                       <div className="text-xs text-slate-500">{date}</div>
                       {tItem.preview && (
