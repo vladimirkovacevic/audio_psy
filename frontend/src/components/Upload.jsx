@@ -3,8 +3,9 @@ import TranscriptBox from './TranscriptBox'
 import SummaryBox from './SummaryBox'
 import HistoryList from './HistoryList'
 import NotesSection from './NotesSection'
-import LabelBadge from './LabelBadge'
+import TranscriptLabels from './TranscriptLabels'
 import { t } from '../i18n'
+import { authHeaders, getAuthHeader } from '../auth'
 import LanguageSelector from './LanguageSelector'
 import logoSrc from '../assets/logo.jpg'
 
@@ -41,7 +42,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     try {
       const response = await fetch(`${backendUrl}/api/transcripts?search=${encodeURIComponent(searchQuery)}&label=${selectedLabel?.id || ''}`, {
         headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          ...authHeaders(),
         },
       })
       if (response.ok) {
@@ -59,7 +60,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     try {
       const response = await fetch(`${backendUrl}/api/labels`, {
         headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          ...authHeaders(),
         },
       })
       if (response.ok) {
@@ -236,7 +237,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     })
 
     xhr.open('POST', `${backendUrl}/api/process`, true)
-    xhr.setRequestHeader('Authorization', 'Basic ' + btoa('kat' + ':' + 'Individuacij4'))
+    xhr.setRequestHeader('Authorization', getAuthHeader())
 
     xhr.send(formData)
   }, [file, backendUrl, summarySettings])
@@ -253,7 +254,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
       const response = await fetch(`${backendUrl}/api/summarize`, {
         method: 'POST',
         headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          ...authHeaders(),
         },
         body: formData,
       })
@@ -281,7 +282,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
       const response = await fetch(`${backendUrl}/api/transcripts/${id}/name`, {
         method: 'PUT',
         headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          ...authHeaders(),
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ name: newName }),
@@ -305,7 +306,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
       const response = await fetch(`${backendUrl}/api/transcripts/${id}`, {
         method: 'DELETE',
         headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          ...authHeaders(),
         },
       })
       if (response.ok) {
@@ -326,7 +327,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     try {
       const response = await fetch(`${backendUrl}/api/transcripts/${t.id}`, {
         headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          ...authHeaders(),
         },
       })
       if (response.ok) {
@@ -343,37 +344,56 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     }
   }
 
-  const handleToggleLabelOnTranscript = async (transcriptId, labelId) => {
-    const transcript = transcripts.find(t => t.id === transcriptId)
-    const hasLabel = transcript.labels?.some(l => l.id === labelId)
-    
+  // Apply a label change to both the open transcript and the history list.
+  const updateTranscriptLabels = (transcriptId, updater) => {
+    setTranscripts(prev => prev.map(tr => tr.id === transcriptId ? { ...tr, labels: updater(tr.labels || []) } : tr))
+    setSelectedTranscript(prev => prev && prev.id === transcriptId ? { ...prev, labels: updater(prev.labels || []) } : prev)
+  }
+
+  const addLabelToTranscript = async (transcriptId, label) => {
     try {
-      if (hasLabel) {
-        await fetch(`${backendUrl}/api/labels/${labelId}/transcripts/${transcriptId}`, {
-          method: 'DELETE',
-          headers: {
-            Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
-          },
-        })
-        setTranscripts(transcripts.map(t => t.id === transcriptId ? { ...t, labels: t.labels.filter(l => l.id !== labelId) } : t))
-        if (selectedTranscript?.id === transcriptId) {
-          setSelectedTranscript({ ...selectedTranscript, labels: selectedTranscript.labels.filter(l => l.id !== labelId) })
-        }
-      } else {
-        await fetch(`${backendUrl}/api/labels/${labelId}/transcripts/${transcriptId}`, {
-          method: 'POST',
-          headers: {
-            Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
-          },
-        })
-        const label = labels.find(l => l.id === labelId)
-        setTranscripts(transcripts.map(t => t.id === transcriptId ? { ...t, labels: [...(t.labels || []), label] } : t))
-        if (selectedTranscript?.id === transcriptId) {
-          setSelectedTranscript({ ...selectedTranscript, labels: [...(selectedTranscript.labels || []), label] })
-        }
-      }
+      const response = await fetch(`${backendUrl}/api/labels/${label.id}/transcripts/${transcriptId}`, {
+        method: 'POST',
+        headers: { ...authHeaders() },
+      })
+      if (!response.ok) return false
+      updateTranscriptLabels(transcriptId, ls => ls.some(l => l.id === label.id) ? ls : [...ls, label])
+      return true
     } catch (e) {
-      console.error('Failed to toggle label on transcript', e)
+      console.error('Failed to add label to transcript', e)
+      return false
+    }
+  }
+
+  const removeLabelFromTranscript = async (transcriptId, labelId) => {
+    try {
+      const response = await fetch(`${backendUrl}/api/labels/${labelId}/transcripts/${transcriptId}`, {
+        method: 'DELETE',
+        headers: { ...authHeaders() },
+      })
+      if (!response.ok) return false
+      updateTranscriptLabels(transcriptId, ls => ls.filter(l => l.id !== labelId))
+      return true
+    } catch (e) {
+      console.error('Failed to remove label from transcript', e)
+      return false
+    }
+  }
+
+  const createLabelForTranscript = async (transcriptId, name, color) => {
+    try {
+      const response = await fetch(`${backendUrl}/api/labels`, {
+        method: 'POST',
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, color }),
+      })
+      if (!response.ok) return false
+      const label = await response.json()
+      setLabels(prev => [...prev, label].sort((a, b) => a.name.localeCompare(b.name)))
+      return addLabelToTranscript(transcriptId, label)
+    } catch (e) {
+      console.error('Failed to create label', e)
+      return false
     }
   }
 
@@ -493,13 +513,16 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
                 <span className="text-slate-500">{t('wordCount', lang)}:</span>
                 <span className="text-white">{selectedTranscript.word_count ?? 'N/A'}</span>
               </div>
-              <div className="flex items-center gap-2 mt-2">
-                <span className="text-slate-500 text-xs font-medium">Labels:</span>
-                <div className="flex flex-wrap gap-1">
-                  {selectedTranscript.labels?.map((label) => (
-                    <LabelBadge key={label.id} label={label} onClick={() => handleToggleLabelOnTranscript(selectedTranscript.id, label.id)} />
-                  ))}
-                </div>
+              <div className="col-span-2 mt-2 pt-4 border-t border-white/5">
+                <div className="text-slate-500 mb-2">{t('labels', lang)}:</div>
+                <TranscriptLabels
+                  labels={selectedTranscript.labels || []}
+                  allLabels={labels}
+                  lang={lang}
+                  onAdd={(labelId) => addLabelToTranscript(selectedTranscript.id, labels.find(l => l.id === labelId))}
+                  onRemove={(labelId) => removeLabelFromTranscript(selectedTranscript.id, labelId)}
+                  onCreate={(name, color) => createLabelForTranscript(selectedTranscript.id, name, color)}
+                />
               </div>
             </div>
           </div>
@@ -614,9 +637,9 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}
             lang={lang}
-            backendUrl={backendUrl}
             labels={labels}
-            setLabels={setLabels}
+            onAddLabel={addLabelToTranscript}
+            onRemoveLabel={removeLabelFromTranscript}
             selectedLabel={selectedLabel}
             setSelectedLabel={setSelectedLabel}
           />

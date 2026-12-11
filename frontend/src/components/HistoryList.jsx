@@ -10,7 +10,7 @@ const labelStyle = (color) => ({
   color,
 })
 
-export default function HistoryList({ transcripts, onSelect, onRename, onDelete, searchQuery, setSearchQuery, lang, backendUrl, labels, setLabels, selectedLabel, setSelectedLabel }) {
+export default function HistoryList({ transcripts, onSelect, onRename, onDelete, searchQuery, setSearchQuery, lang, labels, onAddLabel, onRemoveLabel, selectedLabel, setSelectedLabel }) {
   const [editingId, setEditingId] = useState(null)
   const [editName, setEditName] = useState('')
   const [addingLabelToTranscript, setAddingLabelToTranscript] = useState(null)
@@ -25,12 +25,11 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
   }
 
   const handleDelete = async (id) => {
-    if (window.confirm(t('confirmDelete', lang))) {
-      try {
-        await onDelete(id)
-      } catch (e) {
-        alert(t('failedToDelete', lang))
-      }
+    // onDelete asks for confirmation itself
+    try {
+      await onDelete(id)
+    } catch (e) {
+      alert(t('failedToDelete', lang))
     }
   }
 
@@ -43,43 +42,9 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
   }
 
   const handleAddLabelToTranscript = async (transcriptId, labelId) => {
-    try {
-      const response = await fetch(`${backendUrl}/api/labels/${labelId}/transcripts/${transcriptId}`, {
-        method: 'POST',
-        headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
-        },
-      })
-      if (response.ok) {
-        setTranscripts(prev => prev.map(t => {
-          if (t.id === transcriptId) {
-            return { ...t, labels: [...(t.labels || []), labels.find(l => l.id === labelId)] }
-          }
-          return t
-        }))
-        setAddingLabelToTranscript(null)
-      }
-    } catch (e) {
-      console.error('Failed to add label to transcript', e)
-    }
-  }
-
-  const handleRemoveLabelFromTranscript = async (transcriptId, labelId) => {
-    try {
-      await fetch(`${backendUrl}/api/labels/${labelId}/transcripts/${transcriptId}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
-        },
-      })
-      setTranscripts(prev => prev.map(t => {
-        if (t.id === transcriptId) {
-          return { ...t, labels: (t.labels || []).filter(l => l.id !== labelId) }
-        }
-        return t
-      }))
-    } catch (e) {
-      console.error('Failed to remove label from transcript', e)
+    const label = labels.find(l => l.id === labelId)
+    if (label && await onAddLabel(transcriptId, label)) {
+      setAddingLabelToTranscript(null)
     }
   }
 
@@ -177,7 +142,7 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                       </div>
                       <div className="flex flex-wrap items-center gap-2 mt-1">
                         {tItem.labels?.map((label) => (
-                          <LabelBadge key={label.id} label={label} />
+                          <LabelBadge key={label.id} label={label} onRemove={() => onRemoveLabel(tItem.id, label.id)} />
                         ))}
                         {showLabelDropdown && (
                           <div className="flex items-center gap-1">
@@ -222,7 +187,7 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                     🗑️
                   </button>
                   <button
-                    onClick={(e) => { e.stopPropagation(); setAddingLabelToTranscript(tItem.id) }}
+                    onClick={(e) => { e.stopPropagation(); setAddingLabelToTranscript(showLabelDropdown ? null : tItem.id) }}
                     className="text-slate-400 hover:text-psy-light"
                     title="Add label"
                   >

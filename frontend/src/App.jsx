@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import Login from './components/Login'
 import Upload from './components/Upload'
 import Settings from './components/Settings'
+import { getSavedUser, hasAuth, clearAuth, verifyAuth } from './auth'
 
 export default function App() {
   const [view, setView] = useState('login')
@@ -13,12 +14,15 @@ export default function App() {
 
   // Check for saved login, language, and settings on app load
   useEffect(() => {
-    const savedUser = localStorage.getItem('audio_psy_user')
+    const savedUser = getSavedUser()
     const savedLang = localStorage.getItem('audio_psy_lang')
     const savedSettings = localStorage.getItem('audio_psy_settings')
-    if (savedUser) {
+    if (savedUser && hasAuth()) {
       setUser(savedUser)
       setView('app')
+    } else {
+      // Older sessions stored only the username; require a fresh login.
+      clearAuth()
     }
     if (savedLang) {
       setLang(savedLang)
@@ -44,6 +48,18 @@ export default function App() {
 
   const backendUrl = import.meta.env.VITE_BACKEND_URL || ''
 
+  const logout = () => {
+    clearAuth()
+    setUser(null)
+    setView('login')
+  }
+
+  // If stored credentials are no longer accepted (e.g. password changed), log out.
+  useEffect(() => {
+    if (!initialized || view === 'login' || !backendUrl) return
+    verifyAuth(backendUrl).then((ok) => { if (!ok) logout() })
+  }, [initialized, backendUrl])
+
   if (!initialized) {
     return null
   }
@@ -66,8 +82,8 @@ export default function App() {
     <div className="min-h-screen bg-gradient-to-br from-dark-950 via-dark-900 to-dark-950">
       {view === 'login' ? (
         <Login
+          backendUrl={backendUrl}
           onLogin={(username) => {
-            localStorage.setItem('audio_psy_user', username)
             setUser(username)
             setView('app')
           }}
@@ -80,6 +96,7 @@ export default function App() {
       ) : view === 'settings' ? (
         <Settings
           lang={lang}
+          backendUrl={backendUrl}
           summarySettings={summarySettings}
           onSave={(settings) => setSummarySettings(settings)}
           onBack={() => {
@@ -92,11 +109,7 @@ export default function App() {
           key={uploadKey}
           user={user}
           backendUrl={backendUrl}
-          onLogout={() => {
-            localStorage.removeItem('audio_psy_user')
-            setUser(null)
-            setView('login')
-          }}
+          onLogout={logout}
           lang={lang}
           onChangeLang={(newLang) => {
             localStorage.setItem('audio_psy_lang', newLang)

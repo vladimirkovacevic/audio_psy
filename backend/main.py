@@ -8,6 +8,8 @@ import time
 import re
 import io
 import zipfile
+import secrets
+import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, List
@@ -46,13 +48,17 @@ app.add_middleware(
 
 security = HTTPBasic()
 
-USERNAME = "kat"
-PASSWORD = "Individuacij4"
+# Credentials come from the environment (APP_USERNAME / APP_PASSWORD).
+# The fallback keeps existing deployments working until the env vars are set.
+USERNAME = os.getenv("APP_USERNAME") or "kat"
+PASSWORD = os.getenv("APP_PASSWORD") or "Individuacij4"
+if not os.getenv("APP_USERNAME") or not os.getenv("APP_PASSWORD"):
+    logging.warning("APP_USERNAME/APP_PASSWORD not set; using built-in default credentials")
 
 
 def authenticate(credentials: HTTPBasicCredentials = Depends(security)):
-    correct_username = (credentials.username == USERNAME)
-    correct_password = (credentials.password == PASSWORD)
+    correct_username = secrets.compare_digest(credentials.username.encode(), USERNAME.encode())
+    correct_password = secrets.compare_digest(credentials.password.encode(), PASSWORD.encode())
     if not (correct_username and correct_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -303,6 +309,11 @@ SUMMARY:
 @app.get("/api/health")
 async def health():
     return {"status": "ok"}
+
+
+@app.get("/api/auth/check")
+async def auth_check(username: str = Depends(authenticate)):
+    return {"username": username}
 
 
 @app.post("/api/process")

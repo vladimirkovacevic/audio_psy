@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { t } from '../i18n'
+import { authHeaders } from '../auth'
 import LabelBadge from './LabelBadge'
 
 const FORMATS = [
@@ -50,7 +51,7 @@ export default function Settings({ lang, summarySettings, onSave, onBack, backen
     try {
       const response = await fetch(backendUrl + '/api/labels', {
         headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          ...authHeaders(),
         },
       })
       if (response.ok) {
@@ -209,7 +210,7 @@ SUMMARY:
       const response = await fetch(backendUrl + '/api/labels', {
         method: 'POST',
         headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          ...authHeaders(),
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ name: newLabelName, color: newLabelColor }),
@@ -228,10 +229,10 @@ SUMMARY:
   const handleUpdateLabel = async (id) => {
     if (!editLabelName.trim()) return
     try {
-      const response = await fetch(`http://localhost:8000/api/labels/${id}`, {
+      const response = await fetch(`${backendUrl}/api/labels/${id}`, {
         method: 'PUT',
         headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          ...authHeaders(),
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ name: editLabelName, color: editLabelColor }),
@@ -249,10 +250,10 @@ SUMMARY:
   const handleDeleteLabel = async (id) => {
     if (!window.confirm('Delete this label?')) return
     try {
-      const response = await fetch(`http://localhost:8000/api/labels/${id}`, {
+      const response = await fetch(`${backendUrl}/api/labels/${id}`, {
         method: 'DELETE',
         headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          ...authHeaders(),
         },
       })
       if (response.ok) {
@@ -461,9 +462,9 @@ SUMMARY:
                       </div>
                     </div>
                   ))}
-                )}
-              </div>
-            )}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Actions */}
@@ -483,7 +484,6 @@ SUMMARY:
           </div>
         </div>
       </div>
-    </div>
     </div>
   )
 }

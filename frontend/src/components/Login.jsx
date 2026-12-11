@@ -1,26 +1,26 @@
 import { useState } from 'react'
 import { t } from '../i18n'
 import LanguageSelector from './LanguageSelector'
+import { login } from '../auth'
 
-export default function Login({ onLogin, lang, onChangeLang }) {
+export default function Login({ onLogin, lang, onChangeLang, backendUrl }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
     setLoading(true)
-
-    if (username === 'kat' && password === 'Individuacij4') {
-      setTimeout(() => {
-        setLoading(false)
-        onLogin(username)
-      }, 800)
-    } else {
-      setLoading(false)
+    const result = await login(backendUrl, username.trim(), password)
+    setLoading(false)
+    if (result === 'ok') {
+      onLogin(username.trim())
+    } else if (result === 'invalid') {
       setError(t('invalidCredentials', lang))
+    } else {
+      setError(t('loginServerError', lang))
     }
   }
 
@@ -73,10 +73,6 @@ export default function Login({ onLogin, lang, onChangeLang }) {
             {loading ? t('signIn', lang) + '...' : t('signIn', lang)}
           </button>
         </form>
-
-        <p className="mt-8 text-center text-xs text-slate-500">
-          {t('demoCredentials', lang)}
-        </p>
       </div>
     </div>
   )

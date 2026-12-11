@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { t } from '../i18n'
+import { authHeaders } from '../auth'
 import LabelBadge from './LabelBadge'
 
 export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
@@ -21,7 +22,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
       : `${backendUrl}/api/notes`
     fetch(url, {
       headers: {
-        Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+        ...authHeaders(),
       },
     })
       .then(async (res) => {
@@ -39,7 +40,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
   const fetchLabels = () => {
     fetch(`${backendUrl}/api/labels`, {
       headers: {
-        Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+        ...authHeaders(),
       },
     })
       .then(async (res) => {
@@ -66,7 +67,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
       const response = await fetch(url, {
         method: 'POST',
         headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          ...authHeaders(),
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ title: newTitle, content: newContent }),
@@ -79,7 +80,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
             await fetch(`${backendUrl}/api/labels/${labelId}/notes/${data.id}`, {
               method: 'POST',
               headers: {
-                Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+                ...authHeaders(),
               },
             })
           }
@@ -101,7 +102,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
       const response = await fetch(`${backendUrl}/api/notes/${id}`, {
         method: 'PUT',
         headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          ...authHeaders(),
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ title: editTitle, content: editContent }),
@@ -127,7 +128,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
       const response = await fetch(url, {
         method: 'DELETE',
         headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          ...authHeaders(),
         },
       })
       if (response.ok) {
@@ -153,7 +154,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
         await fetch(`${backendUrl}/api/labels/${labelId}/notes/${noteId}`, {
           method: 'DELETE',
           headers: {
-            Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+            ...authHeaders(),
           },
         })
         setNotes(notes.map(n => n.id === noteId ? { ...n, labels: n.labels.filter(l => l.id !== labelId) } : n))
@@ -161,7 +162,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
         await fetch(`${backendUrl}/api/labels/${labelId}/notes/${noteId}`, {
           method: 'POST',
           headers: {
-            Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+            ...authHeaders(),
           },
         })
         const label = labels.find(l => l.id === labelId)
