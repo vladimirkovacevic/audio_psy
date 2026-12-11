@@ -118,9 +118,46 @@ def init_db():
             title TEXT NOT NULL DEFAULT 'Personal Note',
             content TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            transcript_id INTEGER
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS labels (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL,
+            name TEXT NOT NULL,
+            color TEXT NOT NULL DEFAULT '#287BCB',
+            created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         )
     """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS label_transcripts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            label_id INTEGER NOT NULL,
+            transcript_id INTEGER NOT NULL,
+            UNIQUE(label_id, transcript_id)
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS label_notes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            label_id INTEGER NOT NULL,
+            note_id INTEGER NOT NULL,
+            UNIQUE(label_id, note_id)
+        )
+    """)
+
+    # Migration: add transcript_id to notes if not exists
+    try:
+        c.execute("ALTER TABLE notes ADD COLUMN transcript_id INTEGER")
+    except Exception:
+        pass  # column already exists
+
     conn.commit()
     conn.close()
 
@@ -487,32 +524,61 @@ async def process_audio(
 @app.get("/api/transcripts")
 async def list_transcripts(
     username: str = Depends(authenticate),
-    search: Optional[str] = Query(None, description="Search in transcript text"),
+    search: Optional[str] = Query(None, description="Search in transcript text or label name"),
+    label: Optional[str] = Query(None, description="Filter by label ID"),
 ):
-    """List all transcripts for the authenticated user, optionally filtered by search."""
+    """List all transcripts for the authenticated user, optionally filtered by search or label."""
     conn = get_db()
     c = conn.cursor()
-    if search:
+    
+    if label:
         c.execute(
-            """SELECT id, custom_name, filename, created_at, updated_at, file_size,
-                      substr(transcript, 1, 200) as preview
-               FROM transcripts
-               WHERE username = ? AND (transcript LIKE ? OR custom_name LIKE ?)
-               ORDER BY created_at DESC""",
-            (username, f"%{search}%", f"%{search}%")
+            """SELECT DISTINCT t.id, t.custom_name, t.filename, t.created_at, t.updated_at, t.file_size,
+                      substr(t.transcript, 1, 200) as preview
+               FROM transcripts t
+               JOIN label_transcripts lt ON t.id = lt.transcript_id
+               WHERE t.username = ? AND lt.label_id = ?
+               ORDER BY t.created_at DESC""",
+            (username, label)
         )
+    elif search:
+        c.execute(
+            """SELECT DISTINCT t.id, t.custom_name, t.filename, t.created_at, t.updated_at, t.file_size,
+                      substr(t.transcript, 1, 200) as preview
+               FROM transcripts t
+               LEFT JOIN label_transcripts lt ON t.id = lt.transcript_id
+               LEFT JOIN labels l ON lt.label_id = l.id
+               WHERE t.username = ? AND (
+                   t.transcript LIKE ? OR t.custom_name LIKE ? OR l.name LIKE ?
+               )
+               ORDER BY t.created_at DESC""",
+            (username, f"%{search}%"), f"%{search}%", f"%{search}%")
     else:
         c.execute(
-            """SELECT id, custom_name, filename, created_at, updated_at, file_size,
-                      substr(transcript, 1, 200) as preview
-               FROM transcripts
-               WHERE username = ?
-               ORDER BY created_at DESC""",
+            """SELECT t.id, t.custom_name, t.filename, t.created_at, t.updated_at, t.file_size,
+                      substr(t.transcript, 1, 200) as preview
+               FROM transcripts t
+               WHERE t.username = ?
+               ORDER BY t.created_at DESC""",
             (username,)
         )
     rows = c.fetchall()
+    
+    # Get labels for each transcript
+    result = []
+    for row in rows:
+        t = dict(row)
+        c2 = conn.cursor()
+        c2.execute(
+            """SELECT l.id, l.name, l.color
+               FROM labels l JOIN label_transcripts lt ON l.id = lt.label_id
+               WHERE lt.transcript_id = ? AND l.username = ?""",
+            (t['id'], username)
+        )
+        t['labels'] = [dict(r) for r in c2.fetchall()]
+        result.append(t)
     conn.close()
-    return [dict(row) for row in rows]
+    return result
 
 
 @app.get("/api/transcripts/{transcript_id}")
@@ -775,3 +841,283 @@ Updated: {n["updated_at"]}
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
+
+# ============ LABELS ============
+
+@app.get("/api/labels")
+async def list_labels(username: str = Depends(authenticate)):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        """SELECT id, name, color, created_at, updated_at
+           FROM labels WHERE username = ? ORDER BY name""",
+        (username,)
+    )
+    rows = c.fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
+
+
+@app.post("/api/labels")
+async def create_label(
+    label_data: dict,
+    username: str = Depends(authenticate),
+):
+    name = label_data.get("name", "").strip()
+    color = label_data.get("color", "#287BCB")
+    if not name:
+        raise HTTPException(status_code=400, detail="Label name cannot be empty")
+    now = datetime.now(BELGRADE_TZ).isoformat()
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        """INSERT INTO labels (username, name, color, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?)""",
+        (username, name, color, now, now)
+    )
+    label_id = c.lastrowid
+    conn.commit()
+    conn.close()
+    return {"id": label_id, "name": name, "color": color, "created_at": now, "updated_at": now}
+
+
+@app.put("/api/labels/{label_id}")
+async def update_label(
+    label_id: int,
+    label_data: dict,
+    username: str = Depends(authenticate),
+):
+    name = label_data.get("name", "").strip()
+    color = label_data.get("color", "#287BCB")
+    if not name:
+        raise HTTPException(status_code=400, detail="Label name cannot be empty")
+    now = datetime.now(BELGRADE_TZ).isoformat()
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        """UPDATE labels SET name = ?, color = ?, updated_at = ?
+           WHERE id = ? AND username = ?""",
+        (name, color, now, label_id, username)
+    )
+    if c.rowcount == 0:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Label not found")
+    conn.commit()
+    conn.close()
+    return {"id": label_id, "name": name, "color": color, "updated_at": now}
+
+
+@app.delete("/api/labels/{label_id}")
+async def delete_label(label_id: int, username: str = Depends(authenticate)):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("DELETE FROM label_transcripts WHERE label_id = ?", (label_id,))
+    c.execute("DELETE FROM label_notes WHERE label_id = ?", (label_id,))
+    c.execute("DELETE FROM labels WHERE id = ? AND username = ?", (label_id, username))
+    if c.rowcount == 0:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Label not found")
+    conn.commit()
+    conn.close()
+    return {"status": "deleted"}
+
+
+@app.post("/api/labels/{label_id}/transcripts/{transcript_id}")
+async def add_label_to_transcript(
+    label_id: int,
+    transcript_id: int,
+    username: str = Depends(authenticate),
+):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT id FROM transcripts WHERE id = ? AND username = ?", (transcript_id, username))
+    if not c.fetchone():
+        conn.close()
+        raise HTTPException(status_code=404, detail="Transcript not found")
+    c.execute("SELECT id FROM labels WHERE id = ? AND username = ?", (label_id, username))
+    if not c.fetchone():
+        conn.close()
+        raise HTTPException(status_code=404, detail="Label not found")
+    try:
+        c.execute(
+            """INSERT INTO label_transcripts (label_id, transcript_id) VALUES (?, ?)""",
+            (label_id, transcript_id)
+        )
+    except Exception:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Label already assigned to this transcript")
+    conn.commit()
+    conn.close()
+    return {"status": "added"}
+
+
+@app.delete("/api/labels/{label_id}/transcripts/{transcript_id}")
+async def remove_label_from_transcript(
+    label_id: int,
+    transcript_id: int,
+    username: str = Depends(authenticate),
+):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        """DELETE FROM label_transcripts WHERE label_id = ? AND transcript_id = ?
+           AND transcript_id IN (SELECT id FROM transcripts WHERE username = ?)""",
+        (label_id, transcript_id, username)
+    )
+    conn.commit()
+    conn.close()
+    return {"status": "removed"}
+
+
+@app.post("/api/labels/{label_id}/notes/{note_id}")
+async def add_label_to_note(
+    label_id: int,
+    note_id: int,
+    username: str = Depends(authenticate),
+):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT id FROM notes WHERE id = ? AND username = ?", (note_id, username))
+    if not c.fetchone():
+        conn.close()
+        raise HTTPException(status_code=404, detail="Note not found")
+    c.execute("SELECT id FROM labels WHERE id = ? AND username = ?", (label_id, username))
+    if not c.fetchone():
+        conn.close()
+        raise HTTPException(status_code=404, detail="Label not found")
+    try:
+        c.execute(
+            """INSERT INTO label_notes (label_id, note_id) VALUES (?, ?)""",
+            (label_id, note_id)
+        )
+    except Exception:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Label already assigned to this note")
+    conn.commit()
+    conn.close()
+    return {"status": "added"}
+
+
+@app.delete("/api/labels/{label_id}/notes/{note_id}")
+async def remove_label_from_note(
+    label_id: int,
+    note_id: int,
+    username: str = Depends(authenticate),
+):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        """DELETE FROM label_notes WHERE label_id = ? AND note_id = ?
+           AND note_id IN (SELECT id FROM notes WHERE username = ?)""",
+        (label_id, note_id, username)
+    )
+    conn.commit()
+    conn.close()
+    return {"status": "removed"}
+
+
+# ============ TRANSCRIPT-LINKED NOTES ============
+
+@app.get("/api/transcripts/{transcript_id}/notes")
+async def list_transcript_notes(
+    transcript_id: int,
+    username: str = Depends(authenticate),
+):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        """SELECT id, title, content, created_at, updated_at, transcript_id
+           FROM notes WHERE transcript_id = ? AND username = ? ORDER BY updated_at DESC""",
+        (transcript_id, username)
+    )
+    rows = c.fetchall()
+    result = []
+    for row in rows:
+        note = dict(row)
+        c2 = conn.cursor()
+        c2.execute(
+            """SELECT l.id, l.name, l.color
+               FROM labels l JOIN label_notes ln ON l.id = ln.label_id
+               WHERE ln.note_id = ? AND l.username = ?""",
+            (note['id'], username)
+        )
+        note['labels'] = [dict(r) for r in c2.fetchall()]
+        result.append(note)
+    conn.close()
+    return result
+
+
+@app.post("/api/transcripts/{transcript_id}/notes")
+async def create_transcript_note(
+    transcript_id: int,
+    note_data: dict,
+    username: str = Depends(authenticate),
+):
+    title = note_data.get("title", "").strip() or "Personal Note"
+    content = note_data.get("content", "")
+    now = datetime.now(BELGRADE_TZ).isoformat()
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        """SELECT id FROM transcripts WHERE id = ? AND username = ?""",
+        (transcript_id, username)
+    )
+    if not c.fetchone():
+        conn.close()
+        raise HTTPException(status_code=404, detail="Transcript not found")
+    c.execute(
+        """INSERT INTO notes (username, title, content, created_at, updated_at, transcript_id)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (username, title, content, now, now, transcript_id)
+    )
+    note_id = c.lastrowid
+    conn.commit()
+    conn.close()
+    return {"id": note_id, "title": title, "content": content, "created_at": now, "updated_at": now, "transcript_id": transcript_id}
+
+
+@app.put("/api/transcripts/{transcript_id}/notes/{note_id}")
+async def update_transcript_note(
+    transcript_id: int,
+    note_id: int,
+    note_data: dict,
+    username: str = Depends(authenticate),
+):
+    title = note_data.get("title", "").strip() or "Personal Note"
+    content = note_data.get("content", "")
+    now = datetime.now(BELGRADE_TZ).isoformat()
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        """UPDATE notes SET title = ?, content = ?, updated_at = ?
+           WHERE id = ? AND username = ? AND transcript_id = ?""",
+        (title, content, now, note_id, username, transcript_id)
+    )
+    if c.rowcount == 0:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Note not found")
+    conn.commit()
+    conn.close()
+    return {"id": note_id, "title": title, "content": content, "updated_at": now}
+
+
+@app.delete("/api/transcripts/{transcript_id}/notes/{note_id}")
+async def delete_transcript_note(
+    transcript_id: int,
+    note_id: int,
+    username: str = Depends(authenticate),
+):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("DELETE FROM label_notes WHERE note_id = ?", (note_id,))
+    c.execute(
+        "DELETE FROM notes WHERE id = ? AND username = ? AND transcript_id = ?",
+        (note_id, username, transcript_id)
+    )
+    if c.rowcount == 0:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Note not found")
+    conn.commit()
+    conn.close()
+    return {"status": "deleted"}
+
