@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import TranscriptBox from './TranscriptBox'
 import SummaryBox from './SummaryBox'
+import LabelBadge from './LabelBadge'
 import HistoryList from './HistoryList'
 import NotesSection from './NotesSection'
 import { t } from '../i18n'
@@ -322,6 +323,40 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     }
   }
 
+  const handleToggleLabelOnTranscript = async (transcriptId, labelId) => {
+    const transcript = transcripts.find(t => t.id === transcriptId)
+    const hasLabel = transcript.labels?.some(l => l.id === labelId)
+    
+    try {
+      if (hasLabel) {
+        await fetch(`${backendUrl}/api/labels/${labelId}/transcripts/${transcriptId}`, {
+          method: 'DELETE',
+          headers: {
+            Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          },
+        })
+        setTranscripts(transcripts.map(t => t.id === transcriptId ? { ...t, labels: t.labels.filter(l => l.id !== labelId) } : t))
+        if (selectedTranscript?.id === transcriptId) {
+          setSelectedTranscript({ ...selectedTranscript, labels: selectedTranscript.labels.filter(l => l.id !== labelId) })
+        }
+      } else {
+        await fetch(`${backendUrl}/api/labels/${labelId}/transcripts/${transcriptId}`, {
+          method: 'POST',
+          headers: {
+            Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          },
+        })
+        const label = labels.find(l => l.id === labelId)
+        setTranscripts(transcripts.map(t => t.id === transcriptId ? { ...t, labels: [...(t.labels || []), label] } : t))
+        if (selectedTranscript?.id === transcriptId) {
+          setSelectedTranscript({ ...selectedTranscript, labels: [...(selectedTranscript.labels || []), label] })
+        }
+      }
+    } catch (e) {
+      console.error('Failed to toggle label on transcript', e)
+    }
+  }
+
   const handleSelectTranscript = async (t) => {
     try {
       const response = await fetch(`${backendUrl}/api/transcripts/${t.id}`, {
@@ -457,6 +492,14 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
               <div className="flex items-center gap-2">
                 <span className="text-slate-500">{t('wordCount', lang)}:</span>
                 <span className="text-white">{selectedTranscript.word_count ?? 'N/A'}</span>
+              </div>
+              <div className="flex items-center gap-2 mt-2">
+                <span className="text-slate-500 text-xs font-medium">Labels:</span>
+                <div className="flex flex-wrap gap-1">
+                  {selectedTranscript.labels?.map((label) => (
+                    <LabelBadge key={label.id} label={label} onClick={() => handleToggleLabelOnTranscript(selectedTranscript.id, label.id)} />
+                  ))}
+                </div>
               </div>
             </div>
           </div>

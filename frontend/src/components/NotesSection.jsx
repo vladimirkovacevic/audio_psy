@@ -74,7 +74,6 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
       const responseText = await response.text()
       if (response.ok) {
         const data = JSON.parse(responseText)
-        // Assign labels if any
         if (newLabelIds.length > 0) {
           for (const labelId of newLabelIds) {
             await fetch(`${backendUrl}/api/labels/${labelId}/notes/${data.id}`, {
@@ -99,7 +98,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
 
   const handleUpdateNote = async (id) => {
     try {
-      const response = await fetch(`${backendUrl}/api/notes/${note_id ? note_id : id}`, {
+      const response = await fetch(`${backendUrl}/api/notes/${id}`, {
         method: 'PUT',
         headers: {
           Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
@@ -143,6 +142,34 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
 
   const toggleLabel = (labelId) => {
     setNewLabelIds(prev => prev.includes(labelId) ? prev.filter(id => id !== labelId) : [...prev, labelId])
+  }
+
+  const handleToggleLabelOnNote = async (noteId, labelId) => {
+    const note = notes.find(n => n.id === noteId)
+    const hasLabel = note.labels?.some(l => l.id === labelId)
+    
+    try {
+      if (hasLabel) {
+        await fetch(`${backendUrl}/api/labels/${labelId}/notes/${noteId}`, {
+          method: 'DELETE',
+          headers: {
+            Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          },
+        })
+        setNotes(notes.map(n => n.id === noteId ? { ...n, labels: n.labels.filter(l => l.id !== labelId) } : n))
+      } else {
+        await fetch(`${backendUrl}/api/labels/${labelId}/notes/${noteId}`, {
+          method: 'POST',
+          headers: {
+            Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+          },
+        })
+        const label = labels.find(l => l.id === labelId)
+        setNotes(notes.map(n => n.id === noteId ? { ...n, labels: [...(n.labels || []), label] } : n))
+      }
+    } catch (e) {
+      console.error('Failed to toggle label on note', e)
+    }
   }
 
   return (
@@ -216,7 +243,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
                         {note.labels && note.labels.length > 0 && (
                           <span className="ml-2">
                             {note.labels.map((label) => (
-                              <LabelBadge key={label.id} label={label} />
+                              <LabelBadge key={label.id} label={label} onClick={() => handleToggleLabelOnNote(note.id, label.id)} />
                             ))}
                           </span>
                         )}
@@ -247,6 +274,13 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
                       >
                         🗑️
                       </button>
+                      <button
+                        onClick={() => {}}
+                        className="text-slate-400 hover:text-psy-light"
+                        title="Add label"
+                      >
+                        🏷️
+                      </button>
                     </div>
                   </div>
                 )}
@@ -257,7 +291,6 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
       )}
 
       {/* New note form */}
-      {notes.length > 0 || true}
       <div className="mt-6 pt-6 border-t border-white/5">
         <h4 className="text-sm font-medium text-slate-400 mb-3 uppercase tracking-wider">{t('newNote', lang)}</h4>
         <form onSubmit={handleSaveNote} className="space-y-3">
