@@ -6,10 +6,9 @@ import sqlite3
 import json
 import time
 import re
+import io
+import zipfile
 from datetime import datetime
-from zoneinfo import ZoneInfo
-
-BELGRADE_TZ = ZoneInfo("Europe/Belgrade")
 from pathlib import Path
 from typing import Optional, List
 
@@ -17,12 +16,9 @@ from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, status, Q
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-import zipfile
-import io
 from dotenv import load_dotenv
 from groq import Groq
 
-# Load environment variables from .env in the project root
 env_path = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
@@ -33,11 +29,10 @@ LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
 if not GROQ_API_KEY:
     raise RuntimeError("GROQ_API_KEY not found in environment")
 
-# Verify ffmpeg is available for audio compression
 try:
     subprocess.run(["ffmpeg", "-version"], capture_output=True, check=True)
 except (subprocess.CalledProcessError, FileNotFoundError):
-    raise RuntimeError("ffmpeg is not installed. It is required for audio compression when files exceed Groq's size limit.")
+    raise RuntimeError("ffmpeg is not installed.")
 
 app = FastAPI(title="Audio Psy - Serbian/English Transcription API")
 
@@ -51,7 +46,6 @@ app.add_middleware(
 
 security = HTTPBasic()
 
-# Hardcoded credentials as requested
 USERNAME = "kat"
 PASSWORD = "Individuacij4"
 
@@ -68,20 +62,15 @@ def authenticate(credentials: HTTPBasicCredentials = Depends(security)):
     return credentials.username
 
 
-# Max upload file size in MB (user-facing limit)
-MAX_FILE_SIZE_MB = int(os.getenv("MAX_FILE_SIZE_MB", "200"))
+MAX_FILE_SIZE_MB = int(os.getenv("MAX_FILE_SIZE_MB", "100"))
 MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
 
-# Groq Whisper API hard limit (~25MB). Files larger than this get compressed.
 GROQ_MAX_FILE_SIZE_MB = int(os.getenv("GROQ_MAX_FILE_SIZE_MB", "25"))
 GROQ_MAX_FILE_SIZE_BYTES = GROQ_MAX_FILE_SIZE_MB * 1024 * 1024
 
-# Token chunking: max tokens per LLM call to stay under 8000 TPM limit
 MAX_TOKENS_PER_CHUNK = int(os.getenv("MAX_TOKENS_PER_CHUNK", "4000"))
-# Rough estimate: 1 token ≈ 4 characters for Serbian/English text
 MAX_CHARS_PER_CHUNK = MAX_TOKENS_PER_CHUNK * 4
 
-# SQLite database path
 DB_PATH = Path(__file__).resolve().parent.parent / "audio_psy.db"
 
 
@@ -122,7 +111,6 @@ def init_db():
             transcript_id INTEGER
         )
     """)
-
     c.execute("""
         CREATE TABLE IF NOT EXISTS labels (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -133,7 +121,6 @@ def init_db():
             updated_at TEXT NOT NULL
         )
     """)
-
     c.execute("""
         CREATE TABLE IF NOT EXISTS label_transcripts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -142,7 +129,6 @@ def init_db():
             UNIQUE(label_id, transcript_id)
         )
     """)
-
     c.execute("""
         CREATE TABLE IF NOT EXISTS label_notes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -151,13 +137,10 @@ def init_db():
             UNIQUE(label_id, note_id)
         )
     """)
-
-    # Migration: add transcript_id to notes if not exists
     try:
         c.execute("ALTER TABLE notes ADD COLUMN transcript_id INTEGER")
     except Exception:
-        pass  # column already exists
-
+        pass
     conn.commit()
     conn.close()
 
@@ -195,8 +178,6 @@ CRITICAL: Respond entirely in the same language as the transcript. If the transc
 
 
 def split_transcript_into_chunks(text: str, max_chars: int) -> List[str]:
-    """Split transcript into chunks of approximately max_chars characters,
-    trying to break at sentence boundaries."""
     if len(text) <= max_chars:
         return [text]
 
@@ -218,13 +199,11 @@ def split_transcript_into_chunks(text: str, max_chars: int) -> List[str]:
     if current:
         chunks.append(current)
 
-    # If any single sentence is still too long, force split it
     final_chunks = []
     for chunk in chunks:
         if len(chunk) <= max_chars:
             final_chunks.append(chunk)
         else:
-            # Force split by characters
             for i in range(0, len(chunk), max_chars):
                 final_chunks.append(chunk[i:i + max_chars])
 
@@ -232,7 +211,6 @@ def split_transcript_into_chunks(text: str, max_chars: int) -> List[str]:
 
 
 def groq_chat_with_retry(messages, max_retries=5, base_delay=2):
-    """Call Groq chat API with exponential backoff retry on 429 rate limit."""
     for attempt in range(max_retries):
         try:
             completion = client.chat.completions.create(
@@ -244,7 +222,6 @@ def groq_chat_with_retry(messages, max_retries=5, base_delay=2):
         except Exception as e:
             error_msg = str(e)
             if "429" in error_msg or "rate_limit_exceeded" in error_msg or "tokens per minute" in error_msg:
-                # Try to extract wait time from error message
                 wait_match = re.search(r'try again in ([\d.]+)s', error_msg)
                 if wait_match:
                     wait_time = float(wait_match.group(1)) + 1
@@ -255,12 +232,10 @@ def groq_chat_with_retry(messages, max_retries=5, base_delay=2):
                 continue
             else:
                 raise
-    # If all retries exhausted, raise the last error
     raise Exception(f"Rate limit exceeded after {max_retries} retries")
 
 
 def summarize_chunk(chunk_text: str, is_first: bool, is_last: bool, total_chunks: int, system_prompt: str = None) -> str:
-    """Summarize a single chunk of transcript."""
     context_note = ""
     if total_chunks > 1:
         if is_first:
@@ -270,22 +245,21 @@ def summarize_chunk(chunk_text: str, is_first: bool, is_last: bool, total_chunks
         else:
             context_note = f"\n\nNOTE: This is part {total_chunks} of {total_chunks} (middle section). Focus on extracting the key points from this section."
 
+    effective_system = system_prompt or PSYCHOTHERAPIST_SYSTEM_PROMPT
+
     user_prompt = f"""Here is a transcript section{context_note}:
 
 {chunk_text}
 
-Please create a SUMMARY with exactly these sections (in the same language as the transcript):
+Please create a SUMMARY using exactly these sections:
 
-**Action items for next time**
-**Top 3 things to remember - most important**
-**Progress made**
+{effective_system.split('SUMMARY:')[0] if 'SUMMARY:' in effective_system else 'Review the transcript and create a summary.'}
 
 Return your answer in this format:
 
 SUMMARY:
 [the structured summary]"""
 
-    effective_system = system_prompt or PSYCHOTHERAPIST_SYSTEM_PROMPT
     completion = groq_chat_with_retry([
         {"role": "system", "content": effective_system},
         {"role": "user", "content": user_prompt},
@@ -299,20 +273,13 @@ SUMMARY:
 
 
 def combine_summaries(chunk_summaries: List[str], system_prompt: str = None, transcript_language_hint: str = "") -> str:
-    """Combine multiple chunk summaries into one final structured summary."""
     combined_input = "\n\n---\n\n".join(
         [f"Section {i+1}:\n{s}" for i, s in enumerate(chunk_summaries)]
     )
 
-    user_prompt = f"""I have a transcript that was split into {len(chunk_summaries)} parts, and each part was summarized separately. Below are the individual summaries. Please combine them into ONE final, coherent STRUCTURED SUMMARY with exactly these sections:
+    effective_system = system_prompt or PSYCHOTHERAPIST_SYSTEM_PROMPT
 
-**Action items for next time**
-**Top 3 things to remember - most important**
-**Progress made**
-
-Merge duplicates, keep the most important items, and maintain a professional psychotherapist tone. Write in the same language as the original transcript.
-
-Here are the section summaries:
+    user_prompt = f"""I have a transcript that was split into {len(chunk_summaries)} parts, and each part was summarized separately. Below are the individual summaries. Please combine them into ONE final, coherent STRUCTURED SUMMARY:
 
 {combined_input}
 
@@ -321,7 +288,6 @@ Return your answer in this format:
 SUMMARY:
 [the combined structured summary]"""
 
-    effective_system = system_prompt or PSYCHOTHERAPIST_SYSTEM_PROMPT
     completion = groq_chat_with_retry([
         {"role": "system", "content": effective_system},
         {"role": "user", "content": user_prompt},
@@ -339,41 +305,29 @@ async def health():
     return {"status": "ok"}
 
 
-# ============ TRANSCRIPT CRUD ============
-
 @app.post("/api/process")
 async def process_audio(
     file: UploadFile = File(...),
     summary_instructions: str = Form(None),
     username: str = Depends(authenticate),
 ):
-    """
-    Upload an audio file -> returns transcript + summary.
-    Saves to user's database. Audio file is deleted immediately after processing.
-    """
-    # Check file size before saving
-    file.file.seek(0, 2)  # seek to end
+    file.file.seek(0, 2)
     file_size = file.file.tell()
-    file.file.seek(0)  # seek back to start
+    file.file.seek(0)
     if file_size > MAX_FILE_SIZE_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=f"File too large. Maximum size is {MAX_FILE_SIZE_MB}MB. Your file is {file_size / (1024*1024):.1f}MB.",
         )
 
-    # Save uploaded file to a temporary location
     suffix = Path(file.filename or "audio").suffix
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
         shutil.copyfileobj(file.file, tmp)
         tmp_path = tmp.name
 
-    # Track temp files for cleanup
     temp_files = [tmp_path]
-
-    # Track processing start time
     processing_start = time.time()
 
-    # Get audio duration using ffprobe
     audio_duration_seconds = None
     try:
         probe_result = subprocess.run(
@@ -391,7 +345,6 @@ async def process_audio(
         print(f"ffprobe failed: {e}")
 
     try:
-        # Step 1: Transcribe with Groq Whisper
         upload_path = tmp_path
         upload_filename = file.filename or "audio"
 
@@ -442,22 +395,18 @@ async def process_audio(
             transcription = client.audio.transcriptions.create(
                 file=(upload_filename, audio_file),
                 model=STT_MODEL,
-                language=None,  # auto-detect (Serbian or English)
+                language=None,
             )
 
         raw_transcript = transcription.text
 
-        # Step 2: Summarize with Groq LLM (with chunking for long transcripts)
-        # Use custom instructions if provided, otherwise use default system prompt
         system_prompt = summary_instructions if summary_instructions else PSYCHOTHERAPIST_SYSTEM_PROMPT
 
         chunks = split_transcript_into_chunks(raw_transcript, MAX_CHARS_PER_CHUNK)
 
         if len(chunks) == 1:
-            # Single chunk - direct summary
             summary = summarize_chunk(chunks[0], True, True, 1, system_prompt)
         else:
-            # Multiple chunks - summarize each, then combine
             print(f"Transcript split into {len(chunks)} chunks for LLM processing")
             chunk_summaries = []
             for i, chunk in enumerate(chunks):
@@ -465,11 +414,9 @@ async def process_audio(
                 chunk_summaries.append(summary_part)
             summary = combine_summaries(chunk_summaries, system_prompt)
 
-        # Save to database
         now = datetime.now(BELGRADE_TZ).isoformat()
-        default_name = f"{Path(file.filename or 'audio').stem} {now[:19].replace('T', ' ')}"  # filename + timestamp
+        default_name = f"{Path(file.filename or 'audio').stem} {now[:19].replace('T', ' ')}"
 
-        # Calculate processing time and word count
         processing_time_seconds = round(time.time() - processing_start, 2)
         word_count = len(raw_transcript.split())
 
@@ -512,10 +459,9 @@ async def process_audio(
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                 detail="File too large for the server tunnel. Try compressing your audio file to under 25MB before uploading.",
             )
-        raise HTTPException(status_code=500, detail=error_msg)
+        raise HTTPException(status_code=500, detail=str(e))
 
     finally:
-        # Delete all temp files immediately - never saved permanently
         for path in temp_files:
             if os.path.exists(path):
                 os.unlink(path)
@@ -527,13 +473,13 @@ async def list_transcripts(
     search: Optional[str] = Query(None, description="Search in transcript text or label name"),
     label: Optional[str] = Query(None, description="Filter by label ID"),
 ):
-    """List all transcripts for the authenticated user, optionally filtered by search or label."""
     conn = get_db()
     c = conn.cursor()
-    
+
     if label:
         c.execute(
             """SELECT DISTINCT t.id, t.custom_name, t.filename, t.created_at, t.updated_at, t.file_size,
+                      t.audio_duration_seconds, t.processing_time_seconds, t.word_count,
                       substr(t.transcript, 1, 200) as preview
                FROM transcripts t
                JOIN label_transcripts lt ON t.id = lt.transcript_id
@@ -544,6 +490,7 @@ async def list_transcripts(
     elif search:
         c.execute(
             """SELECT DISTINCT t.id, t.custom_name, t.filename, t.created_at, t.updated_at, t.file_size,
+                      t.audio_duration_seconds, t.processing_time_seconds, t.word_count,
                       substr(t.transcript, 1, 200) as preview
                FROM transcripts t
                LEFT JOIN label_transcripts lt ON t.id = lt.transcript_id
@@ -552,10 +499,12 @@ async def list_transcripts(
                    t.transcript LIKE ? OR t.custom_name LIKE ? OR l.name LIKE ?
                )
                ORDER BY t.created_at DESC""",
-            (username, f"%{search}%"), f"%{search}%", f"%{search}%")
+            (username, f"%{search}%", f"%{search}%", f"%{search}%")
+        )
     else:
         c.execute(
             """SELECT t.id, t.custom_name, t.filename, t.created_at, t.updated_at, t.file_size,
+                      t.audio_duration_seconds, t.processing_time_seconds, t.word_count,
                       substr(t.transcript, 1, 200) as preview
                FROM transcripts t
                WHERE t.username = ?
@@ -563,8 +512,7 @@ async def list_transcripts(
             (username,)
         )
     rows = c.fetchall()
-    
-    # Get labels for each transcript
+
     result = []
     for row in rows:
         t = dict(row)
@@ -586,19 +534,29 @@ async def get_transcript(
     transcript_id: int,
     username: str = Depends(authenticate),
 ):
-    """Get a single transcript by ID."""
     conn = get_db()
     c = conn.cursor()
     c.execute(
-        """SELECT id, custom_name, filename, original_filename, file_size, transcript, summary, created_at, updated_at
-           FROM transcripts WHERE id = ? AND username = ?""",
+        """SELECT id, custom_name, filename, original_filename, file_size, transcript, summary, created_at, updated_at,
+                      audio_duration_seconds, processing_time_seconds, word_count
+               FROM transcripts WHERE id = ? AND username = ?""",
         (transcript_id, username)
     )
     row = c.fetchone()
-    conn.close()
     if not row:
+        conn.close()
         raise HTTPException(status_code=404, detail="Transcript not found")
-    return dict(row)
+    result = dict(row)
+    c2 = conn.cursor()
+    c2.execute(
+        """SELECT l.id, l.name, l.color
+           FROM labels l JOIN label_transcripts lt ON l.id = lt.label_id
+           WHERE lt.transcript_id = ? AND l.username = ?""",
+        (transcript_id, username)
+    )
+    result['labels'] = [dict(r) for r in c2.fetchall()]
+    conn.close()
+    return result
 
 
 @app.put("/api/transcripts/{transcript_id}/name")
@@ -607,7 +565,6 @@ async def rename_transcript(
     name_data: dict,
     username: str = Depends(authenticate),
 ):
-    """Rename a transcript."""
     new_name = name_data.get("name", "").strip()
     if not new_name:
         raise HTTPException(status_code=400, detail="Name cannot be empty")
@@ -632,9 +589,10 @@ async def delete_transcript(
     transcript_id: int,
     username: str = Depends(authenticate),
 ):
-    """Delete a transcript."""
     conn = get_db()
     c = conn.cursor()
+    c.execute("DELETE FROM label_transcripts WHERE transcript_id = ?", (transcript_id,))
+    c.execute("DELETE FROM notes WHERE transcript_id = ? AND username = ?", (transcript_id, username))
     c.execute("DELETE FROM transcripts WHERE id = ? AND username = ?", (transcript_id, username))
     if c.rowcount == 0:
         conn.close()
@@ -644,39 +602,56 @@ async def delete_transcript(
     return {"status": "deleted"}
 
 
-# ============ PERSONAL NOTES ============
-
 @app.get("/api/notes")
 async def list_notes(username: str = Depends(authenticate)):
-    """List all personal notes for the user."""
     conn = get_db()
     c = conn.cursor()
     c.execute(
-        """SELECT id, title, content, created_at, updated_at
-           FROM notes WHERE username = ?
-           ORDER BY updated_at DESC""",
+        """SELECT id, title, content, created_at, updated_at, transcript_id
+           FROM notes WHERE username = ? ORDER BY updated_at DESC""",
         (username,)
     )
     rows = c.fetchall()
+    result = []
+    for row in rows:
+        note = dict(row)
+        c2 = conn.cursor()
+        c2.execute(
+            """SELECT l.id, l.name, l.color
+               FROM labels l JOIN label_notes ln ON l.id = ln.label_id
+               WHERE ln.note_id = ? AND l.username = ?""",
+            (note['id'], username)
+        )
+        note['labels'] = [dict(r) for r in c2.fetchall()]
+        result.append(note)
     conn.close()
-    return [dict(row) for row in rows]
+    return result
 
 
 @app.get("/api/notes/{note_id}")
 async def get_note(note_id: int, username: str = Depends(authenticate)):
-    """Get a single note by ID."""
     conn = get_db()
     c = conn.cursor()
     c.execute(
-        """SELECT id, title, content, created_at, updated_at
+        """SELECT id, title, content, created_at, updated_at, transcript_id
            FROM notes WHERE id = ? AND username = ?""",
         (note_id, username)
     )
     row = c.fetchone()
-    conn.close()
     if not row:
+        conn.close()
         raise HTTPException(status_code=404, detail="Note not found")
-    return dict(row)
+    result = dict(row)
+    c2 = conn.cursor()
+    c2.execute(
+        """SELECT l.id, l.name, l.color
+           FROM labels l JOIN label_notes ln ON l.id = ln.label_id
+           WHERE ln.note_id = ? AND l.username = ?""",
+        (note_id, username)
+    )
+    result['labels'] = [dict(r) for r in c2.fetchall()]
+    conn.close()
+    return result
 
 
 @app.post("/api/notes")
@@ -684,8 +659,7 @@ async def create_note(
     note_data: dict,
     username: str = Depends(authenticate),
 ):
-    """Create a new personal note."""
-    title = note_data.get("title", "Personal Note").strip() or "Personal Note"
+    title = note_data.get("title", "").strip() or "Personal Note"
     content = note_data.get("content", "")
     now = datetime.now(BELGRADE_TZ).isoformat()
 
@@ -708,7 +682,6 @@ async def update_note(
     note_data: dict,
     username: str = Depends(authenticate),
 ):
-    """Update a personal note."""
     title = note_data.get("title", "").strip() or "Personal Note"
     content = note_data.get("content", "")
     now = datetime.now(BELGRADE_TZ).isoformat()
@@ -730,9 +703,9 @@ async def update_note(
 
 @app.delete("/api/notes/{note_id}")
 async def delete_note(note_id: int, username: str = Depends(authenticate)):
-    """Delete a personal note."""
     conn = get_db()
     c = conn.cursor()
+    c.execute("DELETE FROM label_notes WHERE note_id = ?", (note_id,))
     c.execute("DELETE FROM notes WHERE id = ? AND username = ?", (note_id, username))
     if c.rowcount == 0:
         conn.close()
@@ -748,11 +721,10 @@ async def summarize_text(
     summary_instructions: str = Form(None),
     username: str = Depends(authenticate),
 ):
-    """Regenerate summary for existing transcript with current settings."""
     system_prompt = summary_instructions if summary_instructions else PSYCHOTHERAPIST_SYSTEM_PROMPT
-    
+
     chunks = split_transcript_into_chunks(transcript_text, MAX_CHARS_PER_CHUNK)
-    
+
     if len(chunks) == 1:
         summary = summarize_chunk(chunks[0], True, True, 1, system_prompt)
     else:
@@ -761,7 +733,7 @@ async def summarize_text(
             summary_part = summarize_chunk(chunk, i == 0, i == len(chunks) - 1, len(chunks), system_prompt)
             chunk_summaries.append(summary_part)
         summary = combine_summaries(chunk_summaries, system_prompt)
-    
+
     return {
         "status": "success",
         "summary": summary,
@@ -772,6 +744,7 @@ async def summarize_text(
 async def export_all_data(username: str = Depends(authenticate)):
     conn = get_db()
     c = conn.cursor()
+
     c.execute(
         """SELECT id, custom_name, filename, original_filename, file_size, transcript, summary,
                   created_at, updated_at, audio_duration_seconds, processing_time_seconds, word_count
@@ -779,6 +752,7 @@ async def export_all_data(username: str = Depends(authenticate)):
         (username,)
     )
     transcripts = c.fetchall()
+
     c.execute(
         """SELECT id, title, content, created_at, updated_at
            FROM notes WHERE username = ? ORDER BY updated_at DESC""",
@@ -790,55 +764,57 @@ async def export_all_data(username: str = Depends(authenticate)):
     zip_buffer = io.BytesIO()
     with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zipf:
         for t in transcripts:
-            tid = t["id"]
-            name = t["custom_name"] or t["filename"]
-            safe_name = "".join(c for c in name if c.isalnum() or c in (" ", "-", "_", ".")).strip()
+            tid = t['id']
+            name = t['custom_name'] or t['filename']
+            safe_name = "".join(c for c in name if c.isalnum() or c in (' ', '-', '_', '.')).strip()
             if not safe_name:
                 safe_name = f"transcript_{tid}"
-            content_text = f"""=== TRANSCRIPT ===
-File: {t["original_filename"] or "audio"}
-Date: {t["created_at"]}
-Duration: {t["audio_duration_seconds"]}s
-Processing time: {t["processing_time_seconds"]}s
-Word count: {t["word_count"]}
-File size: {t["file_size"]} bytes
 
-{t["transcript"]}
+            content_text = f"""=== TRANSCRIPT ===
+File: {t['original_filename'] or 'audio'}
+Date: {t['created_at']}
+Duration: {t['audio_duration_seconds']}s
+Processing time: {t['processing_time_seconds']}s
+Word count: {t['word_count']}
+File size: {t['file_size']} bytes
+
+{t['transcript']}
 """
             zipf.writestr(f"transcripts/{safe_name}_transcript.txt", content_text)
-            summary_text = f"""=== SUMMARY ===
-Source: {t["original_filename"] or "audio"}
-Date: {t["created_at"]}
 
-{t["summary"]}
+            summary_text = f"""=== SUMMARY ===
+Source: {t['original_filename'] or 'audio'}
+Date: {t['created_at']}
+
+{t['summary']}
 """
             zipf.writestr(f"summaries/{safe_name}_summary.txt", summary_text)
 
         for n in notes:
-            nid = n["id"]
-            safe_title = "".join(c for c in n["title"] if c.isalnum() or c in (" ", "-", "_", ".")).strip()
+            nid = n['id']
+            safe_title = "".join(c for c in n['title'] if c.isalnum() or c in (' ', '-', '_', '.')).strip()
             if not safe_title:
                 safe_title = f"note_{nid}"
             note_text = f"""=== NOTE ===
-Title: {n["title"]}
-Created: {n["created_at"]}
-Updated: {n["updated_at"]}
+Title: {n['title']}
+Created: {n['created_at']}
+Updated: {n['updated_at']}
 
-{n["content"]}
+{n['content']}
 """
             zipf.writestr(f"notes/{safe_title}_note.txt", note_text)
 
     zip_buffer.seek(0)
+
     timestamp = datetime.now(BELGRADE_TZ).strftime("%Y%m%d_%H%M%S")
     filename = f"therapyai_export_{username}_{timestamp}.zip"
+
     return StreamingResponse(
         io.BytesIO(zip_buffer.read()),
         media_type="application/zip",
-        headers={"Content-Disposition": f"attachment; filename={filename}"}
+        headers={"Content-Disposition": f"attachment; filename=\"{filename}\""}
     )
 
-
-# ============ LABELS ============
 
 @app.get("/api/labels")
 async def list_labels(username: str = Depends(authenticate)):
@@ -1012,8 +988,6 @@ async def remove_label_from_note(
     return {"status": "removed"}
 
 
-# ============ TRANSCRIPT-LINKED NOTES ============
-
 @app.get("/api/transcripts/{transcript_id}/notes")
 async def list_transcript_notes(
     transcript_id: int,
@@ -1117,7 +1091,7 @@ async def delete_transcript_note(
     conn.close()
     return {"status": "deleted"}
 
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
-
