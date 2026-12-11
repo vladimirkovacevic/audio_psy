@@ -345,6 +345,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
   }
 
   // Apply a label change to both the open transcript and the history list.
+  // Label handlers return true on success, otherwise an error description.
   const updateTranscriptLabels = (transcriptId, updater) => {
     setTranscripts(prev => prev.map(tr => tr.id === transcriptId ? { ...tr, labels: updater(tr.labels || []) } : tr))
     setSelectedTranscript(prev => prev && prev.id === transcriptId ? { ...prev, labels: updater(prev.labels || []) } : prev)
@@ -356,12 +357,12 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
         method: 'POST',
         headers: { ...authHeaders() },
       })
-      if (!response.ok) return false
+      if (!response.ok) return `HTTP ${response.status} ${(await response.text()).slice(0, 200)}`
       updateTranscriptLabels(transcriptId, ls => ls.some(l => l.id === label.id) ? ls : [...ls, label])
       return true
     } catch (e) {
       console.error('Failed to add label to transcript', e)
-      return false
+      return e.message || String(e)
     }
   }
 
@@ -371,12 +372,12 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
         method: 'DELETE',
         headers: { ...authHeaders() },
       })
-      if (!response.ok) return false
+      if (!response.ok) return `HTTP ${response.status} ${(await response.text()).slice(0, 200)}`
       updateTranscriptLabels(transcriptId, ls => ls.filter(l => l.id !== labelId))
       return true
     } catch (e) {
       console.error('Failed to remove label from transcript', e)
-      return false
+      return e.message || String(e)
     }
   }
 
@@ -387,13 +388,13 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
         headers: { ...authHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, color }),
       })
-      if (!response.ok) return false
+      if (!response.ok) return `HTTP ${response.status} ${(await response.text()).slice(0, 200)}`
       const label = await response.json()
       setLabels(prev => [...prev, label].sort((a, b) => a.name.localeCompare(b.name)))
       return addLabelToTranscript(transcriptId, label)
     } catch (e) {
       console.error('Failed to create label', e)
-      return false
+      return e.message || String(e)
     }
   }
 

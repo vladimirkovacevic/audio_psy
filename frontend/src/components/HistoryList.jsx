@@ -43,7 +43,7 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
 
   const handleAddLabelToTranscript = async (transcriptId, labelId) => {
     const label = labels.find(l => l.id === labelId)
-    if (label && await onAddLabel(transcriptId, label)) {
+    if (label && (await onAddLabel(transcriptId, label)) === true) {
       setAddingLabelToTranscript(null)
     }
   }

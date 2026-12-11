@@ -23,10 +23,12 @@ export default function TranscriptLabels({ labels = [], allLabels = [], onAdd, o
   const run = async (fn) => {
     setBusy(true)
     setError('')
-    const ok = await fn()
+    const result = await fn()
     setBusy(false)
-    if (!ok) setError(t('labelActionFailed', lang))
-    return ok
+    if (result !== true) {
+      setError(`${t('labelActionFailed', lang)}${typeof result === 'string' && result ? `: ${result}` : ''}`)
+    }
+    return result === true
   }
 
   const handleCreate = async (e) => {
