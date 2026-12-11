@@ -2,6 +2,14 @@ import { useState } from 'react'
 import { t } from '../i18n'
 import LabelBadge from './LabelBadge'
 
+// Label colors are hex strings (e.g. "#287BCB"); Tailwind can't generate classes
+// for runtime values, so apply them inline with hex alpha suffixes.
+const labelStyle = (color) => ({
+  backgroundColor: color + '15',
+  borderColor: color + '40',
+  color,
+})
+
 export default function HistoryList({ transcripts, onSelect, onRename, onDelete, searchQuery, setSearchQuery, lang, backendUrl, labels, setLabels, selectedLabel, setSelectedLabel }) {
   const [editingId, setEditingId] = useState(null)
   const [editName, setEditName] = useState('')
@@ -104,10 +112,11 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                 key={label.id}
                 onClick={() => handleFilterByLabel(label)}
                 className={`px-2 py-1 rounded-full text-xs font-medium border transition-all ${
-                      selectedLabel?.id === label.id
-                        ? 'bg-white/20 border-white text-white'
-                        : 'bg-dark-900 border-' + label.color + '20 text-' + label.color + ' border-' + label.color + '40 hover:bg-' + label.color + '10'
+                  selectedLabel?.id === label.id
+                    ? 'bg-white/20 border-white text-white'
+                    : 'hover:brightness-125'
                 }`}
+                style={selectedLabel?.id === label.id ? undefined : labelStyle(label.color)}
               >
                 {label.name}
               </button>
@@ -180,9 +189,8 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                                 <button
                                   key={label.id}
                                   onClick={(e) => { e.stopPropagation(); handleAddLabelToTranscript(tItem.id, label.id) }}
-                                  className={`px-2 py-1 rounded text-xs font-medium border transition-all ${
-                                    'bg-dark-900 border-' + label.color + '20 text-' + label.color + ' border-' + label.color + '40 hover:bg-' + label.color + '10'
-                                  }`}
+                                  className="px-2 py-1 rounded text-xs font-medium border transition-all hover:brightness-125"
+                                  style={labelStyle(label.color)}
                                 >
                                   {label.name}
                                 </button>

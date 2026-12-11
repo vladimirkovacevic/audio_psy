@@ -325,8 +325,13 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
                     className={`px-2 py-1 rounded text-xs font-medium border transition-all ${
                       newLabelIds.includes(label.id)
                         ? 'bg-white/20 border-white text-white'
-                        : `bg-dark-900 border-${label.color}20 text-${label.color} border-${label.color}40`
+                        : 'hover:brightness-125'
                     }`}
+                    style={newLabelIds.includes(label.id) ? undefined : {
+                      backgroundColor: label.color + '15',
+                      borderColor: label.color + '40',
+                      color: label.color,
+                    }}
                   >
                     {label.name}
                   </button>
