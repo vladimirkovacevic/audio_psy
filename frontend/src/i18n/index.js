@@ -105,11 +105,13 @@ const translations = {
     formatDAP: 'DAP',
     formatBIRP: 'BIRP',
     formatGIRP: 'GIRP',
+    formatATP: 'ATP',
     descriptionNarrative: 'Najjednostavniji format, pisano u obliku paragrafa.',
     descriptionSOAP: 'Zapisa u formatu Subjektivno, Objektivno, Ocenjivanje, Plan.',
     descriptionDAP: 'Zapisa u formatu Podaci, Ocenjivanje, Plan.',
     descriptionBIRP: 'Zapisa u formatu Ponašanje, Intervencija, Odgovor, Plan.',
     descriptionGIRP: 'Ciljevi, Intervencija, Odgovor, Plan (podrazumevano).',
+    descriptionATP: 'Akcioni stavovi za sledeći put / Top 3 stvari za zapamtiti (najvažnije) / Napredak (sa podsekcijama).',
   },
   
   en: {
@@ -218,11 +220,13 @@ const translations = {
     formatDAP: 'DAP',
     formatBIRP: 'BIRP',
     formatGIRP: 'GIRP',
+    formatATP: 'ATP',
     descriptionNarrative: 'The simplest form of summary, written in paragraph format.',
     descriptionSOAP: 'Note in Subjective, Objective, Assessment, Plan format.',
     descriptionDAP: 'Note in Data, Assessment, Plan format.',
     descriptionBIRP: 'Note in Behavior, Intervention, Response, Plan format.',
     descriptionGIRP: 'Goals, Intervention, Response, Plan (default).',
+    descriptionATP: 'Action items for next time / Top 3 things to remember (most important) / Progress made (with subsections).',
   },
 };
 
