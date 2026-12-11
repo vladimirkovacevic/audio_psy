@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { t } from '../i18n'
 
-export default function SummaryBox({ summary, lang, transcript, onRegenerate }) {
+export default function SummaryBox({ summary, lang, transcript, onRegenerate, regenerating = false, onRegeneratingChange }) {
   const [copyTooltip, setCopyTooltip] = useState(false)
 
   const copySummary = () => {
@@ -12,11 +12,16 @@ export default function SummaryBox({ summary, lang, transcript, onRegenerate }) 
 
   const handleRegenerate = async () => {
     if (!onRegenerate) return
+    if (onRegeneratingChange) onRegeneratingChange(true)
     const newSummary = await onRegenerate(transcript)
+    if (onRegeneratingChange) onRegeneratingChange(false)
     if (newSummary) {
       return newSummary
     }
   }
+
+  const btnLabel = regenerating ? (lang === 'sr' ? 'Generisem...' : 'Generating...') : (lang === 'sr' ? 'Novi' : 'New')
+  const btnDisabled = regenerating
 
   return (
     <div className="glass-panel p-6">
@@ -30,15 +35,20 @@ export default function SummaryBox({ summary, lang, transcript, onRegenerate }) 
             onClick={copySummary}
             className="btn-copy"
             title="Copy summary"
+            disabled={regenerating}
           >
             {copyTooltip ? 'Sačuvano!' : t('copy', lang)}
           </button>
           <button
             onClick={handleRegenerate}
-            className="text-xs font-semibold text-psy-blue hover:text-psy-light bg-psy-blue/10 border border-psy-blue/20 px-3 py-2 rounded-lg transition-colors"
-            title="Regenerate summary"
+            className={`text-xs font-semibold px-3 py-2 rounded-lg transition-colors ${
+              regenerating
+                ? 'bg-psy-blue/20 border-psy-blue/20 text-psy-blue cursor-not-allowed'
+                : 'bg-psy-blue/10 border-psy-blue/20 text-psy-blue hover:text-psy-light hover:bg-psy-blue/20'
+            }`}
+            disabled={regenerating}
           >
-            {lang === 'sr' ? 'Novi' : 'New'}
+            {btnLabel}
           </button>
         </div>
       </div>

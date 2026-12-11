@@ -23,6 +23,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedTranscript, setSelectedTranscript] = useState(null)
   const [viewMode, setViewMode] = useState('home')
+  const [regenerating, setRegenerating] = useState(false)
   const processTimerRef = useRef(null)
   const elapsedTimerRef = useRef(null)
   const justUploadedRef = useRef(false)
@@ -50,7 +51,19 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     }
   }, [backendUrl, searchQuery])
 
+  // Always fetch transcripts on mount (including when returning from settings)
   useEffect(() => {
+    justUploadedRef.current = false
+    setViewMode('home')
+    setSelectedTranscript(null)
+    setResult(null)
+    setCompleted(false)
+    setUploading(false)
+    setProcessing(false)
+    setUploadProgress(0)
+    setProcessProgress(0)
+    setStartTime(null)
+    setElapsedTime('00:00:00')
     fetchTranscripts()
   }, [fetchTranscripts])
 
@@ -206,6 +219,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
   }, [file, backendUrl, summarySettings])
 
   const handleRegenerateSummary = useCallback(async (transcriptText) => {
+    setRegenerating(true)
     try {
       const formData = new FormData()
       formData.append('transcript_text', transcriptText)
@@ -233,6 +247,8 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     } catch (e) {
       console.error('Regenerate error:', e)
       return null
+    } finally {
+      setRegenerating(false)
     }
   }, [backendUrl, summarySettings])
 
@@ -374,6 +390,8 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
               lang={lang}
               transcript={selectedTranscript.transcript}
               onRegenerate={handleRegenerateSummary}
+              regenerating={regenerating}
+              onRegeneratingChange={setRegenerating}
             />
           </div>
 
