@@ -3,6 +3,7 @@ import TranscriptBox from './TranscriptBox'
 import SummaryBox from './SummaryBox'
 import HistoryList from './HistoryList'
 import NotesSection from './NotesSection'
+import LabelBadge from './LabelBadge'
 import { t } from '../i18n'
 import LanguageSelector from './LanguageSelector'
 import logoSrc from '../assets/logo.jpg'
@@ -332,6 +333,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
         const data = await response.json()
         setResult(data)
         setSelectedTranscript(data)
+        setSummaryText(null)
         setViewMode('transcript')
       } else {
         console.error('Load transcript failed')
