@@ -1,7 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import TranscriptBox from './TranscriptBox'
 import SummaryBox from './SummaryBox'
-import LabelBadge from './LabelBadge'
 import HistoryList from './HistoryList'
 import NotesSection from './NotesSection'
 import { t } from '../i18n'
@@ -29,6 +28,8 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
   const justUploadedRef = useRef(false)
   const [labels, setLabels] = useState([])
   const [selectedLabel, setSelectedLabel] = useState(null)
+  const [regenerating, setRegenerating] = useState(false)
+  const [summaryText, setSummaryText] = useState(null)
 
   const fetchTranscripts = useCallback(async () => {
     if (justUploadedRef.current) {
@@ -73,7 +74,6 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     fetchLabels()
   }, [backendUrl])
 
-  // Always fetch transcripts on mount (including when returning from settings)
   useEffect(() => {
     justUploadedRef.current = false
     setViewMode('home')
@@ -89,7 +89,6 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     fetchTranscripts()
   }, [fetchTranscripts])
 
-  // Elapsed time timer
   useEffect(() => {
     if (!startTime) {
       if (elapsedTimerRef.current) {
@@ -117,7 +116,6 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     }
   }, [startTime])
 
-  // Processing progress timer
   useEffect(() => {
     if (!processing || processTimerRef.current) return
 
@@ -323,6 +321,26 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     }
   }
 
+  const handleSelectTranscript = async (t) => {
+    try {
+      const response = await fetch(`${backendUrl}/api/transcripts/${t.id}`, {
+        headers: {
+          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
+        },
+      })
+      if (response.ok) {
+        const data = await response.json()
+        setResult(data)
+        setSelectedTranscript(data)
+        setViewMode('transcript')
+      } else {
+        console.error('Load transcript failed')
+      }
+    } catch (e) {
+      console.error('Load transcript error:', e)
+    }
+  }
+
   const handleToggleLabelOnTranscript = async (transcriptId, labelId) => {
     const transcript = transcripts.find(t => t.id === transcriptId)
     const hasLabel = transcript.labels?.some(l => l.id === labelId)
@@ -354,26 +372,6 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
       }
     } catch (e) {
       console.error('Failed to toggle label on transcript', e)
-    }
-  }
-
-  const handleSelectTranscript = async (t) => {
-    try {
-      const response = await fetch(`${backendUrl}/api/transcripts/${t.id}`, {
-        headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
-        },
-      })
-      if (response.ok) {
-        const data = await response.json()
-        setResult(data)
-        setSelectedTranscript(data)
-        setViewMode('transcript')
-      } else {
-        console.error('Load transcript failed')
-      }
-    } catch (e) {
-      console.error('Load transcript error:', e)
     }
   }
 
@@ -504,7 +502,6 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
             </div>
           </div>
 
-          {/* Notes section for this transcript */}
           <NotesSection
             user={user}
             backendUrl={backendUrl}
