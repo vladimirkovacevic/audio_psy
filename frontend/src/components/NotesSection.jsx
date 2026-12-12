@@ -2,8 +2,9 @@ import { useState, useEffect } from 'react'
 import { t } from '../i18n'
 import { authHeaders } from '../auth'
 import LabelBadge from './LabelBadge'
+import { LabelMenuButton, LabelMenuPanel } from './LabelMenu'
 
-export default function NotesSection({ user, backendUrl, lang, transcriptId, transcriptName, labels = [] }) {
+export default function NotesSection({ user, backendUrl, lang, transcriptId, transcriptName, labels = [], onCreateLabel, onDeleteLabel }) {
   const [notes, setNotes] = useState([])
   const [loading, setLoading] = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -13,7 +14,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
   const [newContent, setNewContent] = useState('')
   const [newLabelIds, setNewLabelIds] = useState([])
   const [error, setError] = useState('')
-  const [noteLabelDropdown, setNoteLabelDropdown] = useState(null) // noteId being edited for labels
+  const [openMenuId, setOpenMenuId] = useState(null) // id of the note whose label menu is open
 
   const fetchNotes = () => {
     setLoading(true)
@@ -55,7 +56,8 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
         // The create endpoint doesn't return labels, so attach the selected ones and
         // add the ones that succeeded to the note we show.
         const attached = []
-        for (const labelId of newLabelIds) {
+        const wanted = newLabelIds.filter(id => labels.some(l => l.id === id))
+        for (const labelId of wanted) {
           try {
             const res = await fetch(`${backendUrl}/api/labels/${labelId}/notes/${data.id}`, {
               method: 'POST', headers: { ...authHeaders() },
@@ -66,7 +68,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
             console.error('Failed to attach label to note', e)
           }
         }
-        if (attached.length < newLabelIds.length) setError(t('labelActionFailed', lang))
+        if (attached.length < wanted.length) setError(t('labelActionFailed', lang))
         setNotes([{ ...data, labels: attached }, ...notes])
         setNewTitle('')
         setNewContent('')
@@ -110,23 +112,44 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
     setNewLabelIds(prev => prev.includes(labelId) ? prev.filter(id => id !== labelId) : [...prev, labelId])
   }
 
-  const handleToggleLabelOnNote = async (noteId, labelId) => {
-    const note = notes.find(n => n.id === noteId)
-    const hasLabel = note.labels?.some(l => l.id === labelId)
+  // Label actions resolve to true on success, otherwise to an error string.
+  const addLabelToNote = async (noteId, label) => {
     try {
-      if (hasLabel) {
-        await fetch(`${backendUrl}/api/labels/${labelId}/notes/${noteId}`, { method: 'DELETE', headers: { ...authHeaders() } })
-        setNotes(notes.map(n => n.id === noteId ? { ...n, labels: n.labels.filter(l => l.id !== labelId) } : n))
-      } else {
-        await fetch(`${backendUrl}/api/labels/${labelId}/notes/${noteId}`, { method: 'POST', headers: { ...authHeaders() } })
-        const label = labels.find(l => l.id === labelId)
-        setNotes(notes.map(n => n.id === noteId ? { ...n, labels: [...(n.labels || []), label] } : n))
-      }
-    } catch (e) { console.error('Failed to toggle label on note', e) }
+      const response = await fetch(`${backendUrl}/api/labels/${label.id}/notes/${noteId}`, {
+        method: 'POST', headers: { ...authHeaders() },
+      })
+      if (!response.ok) return `HTTP ${response.status} ${(await response.text()).slice(0, 200)}`
+      setNotes(prev => prev.map(n => (n.id === noteId && !n.labels?.some(l => l.id === label.id)
+        ? { ...n, labels: [...(n.labels || []), label] } : n)))
+      return true
+    } catch (e) {
+      console.error('Failed to add label to note', e)
+      return e.message || String(e)
+    }
   }
 
-  const handleToggleLabelDropdown = (noteId) => {
-    setNoteLabelDropdown(noteLabelDropdown === noteId ? null : noteId)
+  const removeLabelFromNote = async (noteId, labelId) => {
+    try {
+      const response = await fetch(`${backendUrl}/api/labels/${labelId}/notes/${noteId}`, {
+        method: 'DELETE', headers: { ...authHeaders() },
+      })
+      if (!response.ok) return `HTTP ${response.status} ${(await response.text()).slice(0, 200)}`
+      setNotes(prev => prev.map(n => (n.id === noteId ? { ...n, labels: (n.labels || []).filter(l => l.id !== labelId) } : n)))
+      return true
+    } catch (e) {
+      console.error('Failed to remove label from note', e)
+      return e.message || String(e)
+    }
+  }
+
+  const createLabelForNote = async (noteId, name, color) => {
+    try {
+      const label = await onCreateLabel(name, color)
+      return addLabelToNote(noteId, label)
+    } catch (e) {
+      console.error('Failed to create label', e)
+      return e.message || String(e)
+    }
   }
 
   return (
@@ -146,6 +169,9 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
         <div className="space-y-3">
           {notes.map((note) => {
             const isEditing = editingId === note.id
+            // A label deleted elsewhere disappears from notes without extra bookkeeping.
+            const visibleLabels = (note.labels || []).filter(l => labels.some(x => x.id === l.id))
+            const menuOpen = openMenuId === note.id
             return (
               <div key={note.id} className="bg-dark-900 border border-white/5 rounded-xl p-4">
                 {isEditing ? (
@@ -158,15 +184,16 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
                     </div>
                   </div>
                 ) : (
+                  <>
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
                       <div className="flex flex-wrap items-center gap-2 mb-2">
                         <span className="font-medium text-white">{note.title}</span>
                         <span className="text-xs text-slate-500">{new Date(note.updated_at).toLocaleString('sr-SP', { timeZone: 'Europe/Belgrade', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
-                        {note.labels && note.labels.length > 0 && (
+                        {visibleLabels.length > 0 && (
                           <span className="ml-2">
-                            {note.labels.map((label) => (
-                              <LabelBadge key={label.id} label={label} onClick={(e) => { e.stopPropagation(); handleToggleLabelOnNote(note.id, label.id) }} />
+                            {visibleLabels.map((label) => (
+                              <LabelBadge key={label.id} label={label} />
                             ))}
                           </span>
                         )}
@@ -179,32 +206,24 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
                     <div className="flex items-center gap-3 ml-2 sm:ml-4">
                       <button onClick={() => { setEditingId(note.id); setEditTitle(note.title); setEditContent(note.content) }} className="text-slate-400 hover:text-psy-light" title="Edit">✏️</button>
                       <button onClick={() => handleDeleteNote(note.id)} className="text-slate-400 hover:text-red-400" title="Delete">🗑️</button>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); setNoteLabelDropdown(note.id) }}
-                        className="text-slate-400 hover:text-psy-light" title="Add label"
-                      >
-                        🏷️
-                      </button>
-                      {noteLabelDropdown === note.id && (
-                        <div className="absolute mt-2 right-0 w-48 bg-dark-900 border border-white/5 rounded-xl p-2 shadow-lg z-50">
-                          <div className="text-xs text-slate-500 mb-2">Add label:</div>
-                          {labels.filter(l => !note.labels?.some(nl => nl.id === l.id)).map((label) => (
-                            <button
-                              key={label.id}
-                              onClick={(e) => { e.stopPropagation(); handleToggleLabelOnNote(note.id, label.id); setNoteLabelDropdown(null) }}
-                              className="flex items-center gap-2 px-3 py-2 rounded hover:bg-white/10 text-white"
-                            >
-                              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: label.color }}></div>
-                              {label.name}
-                            </button>
-                          ))}
-                          {labels.filter(l => !note.labels?.some(nl => nl.id === l.id)).length === 0 && (
-                            <div className="px-2 py-1 text-xs text-slate-500">No available labels</div>
-                          )}
-                        </div>
-                      )}
+                      <LabelMenuButton open={menuOpen} onClick={() => setOpenMenuId(menuOpen ? null : note.id)} lang={lang} />
                     </div>
                   </div>
+                  {menuOpen && (
+                    <div className="mt-3 pt-3 border-t border-white/5">
+                      <LabelMenuPanel
+                        assigned={visibleLabels}
+                        allLabels={labels}
+                        lang={lang}
+                        onAdd={(label) => addLabelToNote(note.id, label)}
+                        onRemove={(labelId) => removeLabelFromNote(note.id, labelId)}
+                        onCreate={(name, color) => createLabelForNote(note.id, name, color)}
+                        onDelete={onDeleteLabel}
+                        onClose={() => setOpenMenuId(null)}
+                      />
+                    </div>
+                  )}
+                  </>
                 )}
               </div>
             )

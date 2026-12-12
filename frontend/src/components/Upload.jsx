@@ -3,7 +3,7 @@ import TranscriptBox from './TranscriptBox'
 import SummaryBox from './SummaryBox'
 import HistoryList from './HistoryList'
 import NotesSection from './NotesSection'
-import TranscriptLabels from './TranscriptLabels'
+import LabelMenu from './LabelMenu'
 import { t } from '../i18n'
 import { authHeaders, getAuthHeader } from '../auth'
 import LanguageSelector from './LanguageSelector'
@@ -379,19 +379,48 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     }
   }
 
+  // Creates a label (or returns the existing one with the same name, since the
+  // backend doesn't enforce unique names). Throws on failure.
+  const createLabel = async (name, color) => {
+    const existing = labels.find(l => l.name.trim().toLowerCase() === name.trim().toLowerCase())
+    if (existing) return existing
+    const response = await fetch(`${backendUrl}/api/labels`, {
+      method: 'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, color }),
+    })
+    if (!response.ok) throw new Error(`HTTP ${response.status} ${(await response.text()).slice(0, 200)}`)
+    const label = await response.json()
+    setLabels(prev => [...prev, label].sort((x, y) => x.name.localeCompare(y.name)))
+    return label
+  }
+
   const createLabelForTranscript = async (transcriptId, name, color) => {
     try {
-      const response = await fetch(`${backendUrl}/api/labels`, {
-        method: 'POST',
-        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, color }),
-      })
-      if (!response.ok) return `HTTP ${response.status} ${(await response.text()).slice(0, 200)}`
-      const label = await response.json()
-      setLabels(prev => [...prev, label].sort((a, b) => a.name.localeCompare(b.name)))
+      const label = await createLabel(name, color)
       return addLabelToTranscript(transcriptId, label)
     } catch (e) {
       console.error('Failed to create label', e)
+      return e.message || String(e)
+    }
+  }
+
+  // Deletes a label everywhere: from the label list, every transcript, and the filter.
+  const deleteLabel = async (labelId) => {
+    try {
+      const response = await fetch(`${backendUrl}/api/labels/${labelId}`, {
+        method: 'DELETE',
+        headers: { ...authHeaders() },
+      })
+      if (!response.ok) return `HTTP ${response.status} ${(await response.text()).slice(0, 200)}`
+      const without = (ls) => (ls || []).filter(l => l.id !== labelId)
+      setLabels(prev => prev.filter(l => l.id !== labelId))
+      setTranscripts(prev => prev.map(tr => (tr.labels ? { ...tr, labels: without(tr.labels) } : tr)))
+      setSelectedTranscript(prev => (prev && prev.labels ? { ...prev, labels: without(prev.labels) } : prev))
+      setSelectedLabel(prev => (prev && prev.id === labelId ? null : prev))
+      return true
+    } catch (e) {
+      console.error('Failed to delete label', e)
       return e.message || String(e)
     }
   }
@@ -513,13 +542,15 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
               </div>
               <div className="sm:col-span-2 mt-2 pt-4 border-t border-white/5">
                 <div className="text-slate-500 mb-2">{t('labels', lang)}:</div>
-                <TranscriptLabels
-                  labels={selectedTranscript.labels || []}
+                <LabelMenu
+                  key={selectedTranscript.id}
+                  assigned={selectedTranscript.labels || []}
                   allLabels={labels}
                   lang={lang}
-                  onAdd={(labelId) => addLabelToTranscript(selectedTranscript.id, labels.find(l => l.id === labelId))}
+                  onAdd={(label) => addLabelToTranscript(selectedTranscript.id, label)}
                   onRemove={(labelId) => removeLabelFromTranscript(selectedTranscript.id, labelId)}
                   onCreate={(name, color) => createLabelForTranscript(selectedTranscript.id, name, color)}
+                  onDelete={deleteLabel}
                 />
               </div>
             </div>
@@ -527,6 +558,8 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
 
           <NotesSection
             labels={labels}
+            onCreateLabel={createLabel}
+            onDeleteLabel={deleteLabel}
             user={user}
             backendUrl={backendUrl}
             lang={lang}
@@ -651,12 +684,16 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
             labels={labels}
             onAddLabel={addLabelToTranscript}
             onRemoveLabel={removeLabelFromTranscript}
+            onCreateLabel={createLabelForTranscript}
+            onDeleteLabel={deleteLabel}
             selectedLabel={selectedLabel}
             setSelectedLabel={setSelectedLabel}
           />
 
           <NotesSection
             labels={labels}
+            onCreateLabel={createLabel}
+            onDeleteLabel={deleteLabel}
             user={user}
             backendUrl={backendUrl}
             lang={lang}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { t } from '../i18n'
 import LabelBadge from './LabelBadge'
+import { LabelMenuButton, LabelMenuPanel } from './LabelMenu'
 
 // Label colors are hex strings (e.g. "#287BCB"). Tailwind can't generate classes for
 // values only known at runtime, so apply them inline with hex alpha suffixes.
@@ -10,7 +11,7 @@ const labelStyle = (color) => ({
   color,
 })
 
-export default function HistoryList({ transcripts, onSelect, onRename, onDelete, searchQuery, setSearchQuery, lang, labels, onAddLabel, onRemoveLabel, selectedLabel, setSelectedLabel }) {
+export default function HistoryList({ transcripts, onSelect, onRename, onDelete, searchQuery, setSearchQuery, lang, labels, onAddLabel, onRemoveLabel, onCreateLabel, onDeleteLabel, selectedLabel, setSelectedLabel }) {
   const [editingId, setEditingId] = useState(null)
   const [editName, setEditName] = useState('')
   const [addingLabelToTranscript, setAddingLabelToTranscript] = useState(null)
@@ -39,18 +40,6 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
       setSelectedLabel(null)
     } else {
       setSelectedLabel(label)
-    }
-  }
-
-  const handleAddLabelToTranscript = async (transcriptId, labelId) => {
-    const label = labels.find(l => l.id === labelId)
-    if (!label) return
-    // onAddLabel resolves to true on success, otherwise to a description of the error.
-    const result = await onAddLabel(transcriptId, label)
-    if (result === true) {
-      setAddingLabelToTranscript(null)
-    } else {
-      alert(`${t('labelActionFailed', lang)}${typeof result === 'string' && result ? `: ${result}` : ''}`)
     }
   }
 
@@ -114,7 +103,8 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
             const showLabelDropdown = addingLabelToTranscript === tItem.id
 
             return (
-              <div key={tItem.id} className="bg-dark-900 border border-white/5 rounded-xl p-4 flex items-center justify-between group hover:border-white/10 transition-colors cursor-pointer" onClick={() => !isEditing && onSelect(tItem)}>
+              <div key={tItem.id} className="bg-dark-900 border border-white/5 rounded-xl p-4 group hover:border-white/10 transition-colors">
+              <div className="flex items-center justify-between cursor-pointer" onClick={() => !isEditing && onSelect(tItem)}>
                 <div className="flex-1 min-w-0">
                   {isEditing ? (
                     <input
@@ -138,30 +128,8 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                       </div>
                       <div className="flex flex-wrap items-center gap-2 mt-1">
                         {tItem.labels?.map((label) => (
-                          <LabelBadge key={label.id} label={label} onRemove={() => onRemoveLabel(tItem.id, label.id)} />
+                          <LabelBadge key={label.id} label={label} />
                         ))}
-                        {showLabelDropdown && (
-                          <div className="flex items-center gap-1">
-                            <label className="text-xs text-slate-500 cursor-pointer flex items-center gap-1">
-                              <span>+</span>
-                            </label>
-                            <div className="flex gap-1">
-                              {labels.filter(l => !tItem.labels?.some(tl => tl.id === l.id)).map((label) => (
-                                <button
-                                  key={label.id}
-                                  onClick={(e) => { e.stopPropagation(); handleAddLabelToTranscript(tItem.id, label.id) }}
-                                  className="px-2 py-1 rounded text-xs font-medium border transition-all hover:brightness-125"
-                                  style={labelStyle(label.color)}
-                                >
-                                  {label.name}
-                                </button>
-                              ))}
-                              {labels.every(l => tItem.labels?.some(tl => tl.id === l.id)) && (
-                                <span className="text-xs text-slate-500">{t('noLabelsAvailable', lang)}</span>
-                              )}
-                            </div>
-                          </div>
-                        )}
                       </div>
                       <div className="text-xs text-slate-500">{date}</div>
                       {tItem.preview && (
@@ -185,14 +153,27 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                   >
                     🗑️
                   </button>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); setAddingLabelToTranscript(showLabelDropdown ? null : tItem.id) }}
-                    className="text-slate-400 hover:text-psy-light"
-                    title="Add label"
-                  >
-                    🏷️
-                  </button>
+                  <LabelMenuButton
+                    open={showLabelDropdown}
+                    onClick={() => setAddingLabelToTranscript(showLabelDropdown ? null : tItem.id)}
+                    lang={lang}
+                  />
                 </div>
+              </div>
+              {showLabelDropdown && (
+                <div className="mt-3 pt-3 border-t border-white/5">
+                  <LabelMenuPanel
+                    assigned={tItem.labels || []}
+                    allLabels={labels}
+                    lang={lang}
+                    onAdd={(label) => onAddLabel(tItem.id, label)}
+                    onRemove={(labelId) => onRemoveLabel(tItem.id, labelId)}
+                    onCreate={(name, color) => onCreateLabel(tItem.id, name, color)}
+                    onDelete={onDeleteLabel}
+                    onClose={() => setAddingLabelToTranscript(null)}
+                  />
+                </div>
+              )}
               </div>
             )
           })}
