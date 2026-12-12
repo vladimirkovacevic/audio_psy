@@ -6,6 +6,8 @@
   body {
     @apply bg-dark-950 text-slate-200 antialiased;
     font-family: 'Inter', system-ui, sans-serif;
+    font-size: 110%;
+    font-size: 110%;
   }
 }
 

@@ -463,7 +463,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
           >
             ← {t('backToTranscripts', lang)}
           </button>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+          <div className="flex flex-col gap-6 mb-8">
             <TranscriptBox transcript={selectedTranscript.transcript} lang={lang} />
             <SummaryBox
               summary={summaryText || selectedTranscript.summary}
