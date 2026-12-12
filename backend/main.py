@@ -315,6 +315,21 @@ SUMMARY:
     return response.strip()
 
 
+def build_summary(transcript_text: str, summary_instructions: Optional[str] = None) -> str:
+    system_prompt = summary_instructions if summary_instructions else PSYCHOTHERAPIST_SYSTEM_PROMPT
+    chunks = split_transcript_into_chunks(transcript_text, MAX_CHARS_PER_CHUNK)
+
+    if len(chunks) == 1:
+        return summarize_chunk(chunks[0], True, True, 1, system_prompt)
+
+    print(f"Transcript split into {len(chunks)} chunks for LLM processing")
+    chunk_summaries = []
+    for i, chunk in enumerate(chunks):
+        summary_part = summarize_chunk(chunk, i == 0, i == len(chunks) - 1, len(chunks), system_prompt)
+        chunk_summaries.append(summary_part)
+    return combine_summaries(chunk_summaries, system_prompt)
+
+
 @app.get("/api/health")
 async def health():
     return {"status": "ok"}
@@ -329,6 +344,8 @@ async def auth_check(username: str = Depends(authenticate)):
 async def process_audio(
     file: UploadFile = File(...),
     summary_instructions: str = Form(None),
+    # Defaults to True so clients that don't send the field keep the old behaviour.
+    generate_summary: bool = Form(True),
     username: str = Depends(authenticate),
 ):
     file.file.seek(0, 2)
@@ -420,19 +437,12 @@ async def process_audio(
 
         raw_transcript = transcription.text
 
-        system_prompt = summary_instructions if summary_instructions else PSYCHOTHERAPIST_SYSTEM_PROMPT
-
-        chunks = split_transcript_into_chunks(raw_transcript, MAX_CHARS_PER_CHUNK)
-
-        if len(chunks) == 1:
-            summary = summarize_chunk(chunks[0], True, True, 1, system_prompt)
+        if generate_summary:
+            summary = build_summary(raw_transcript, summary_instructions)
         else:
-            print(f"Transcript split into {len(chunks)} chunks for LLM processing")
-            chunk_summaries = []
-            for i, chunk in enumerate(chunks):
-                summary_part = summarize_chunk(chunk, i == 0, i == len(chunks) - 1, len(chunks), system_prompt)
-                chunk_summaries.append(summary_part)
-            summary = combine_summaries(chunk_summaries, system_prompt)
+            # The column is NOT NULL, so "no summary yet" is stored as an empty string.
+            # It can be generated later via POST /api/transcripts/{id}/summary.
+            summary = ""
 
         now = datetime.now(BELGRADE_TZ).isoformat()
         default_name = f"{Path(file.filename or 'audio').stem} {now[:19].replace('T', ' ')}"
@@ -741,23 +751,44 @@ async def summarize_text(
     summary_instructions: str = Form(None),
     username: str = Depends(authenticate),
 ):
-    system_prompt = summary_instructions if summary_instructions else PSYCHOTHERAPIST_SYSTEM_PROMPT
-
-    chunks = split_transcript_into_chunks(transcript_text, MAX_CHARS_PER_CHUNK)
-
-    if len(chunks) == 1:
-        summary = summarize_chunk(chunks[0], True, True, 1, system_prompt)
-    else:
-        chunk_summaries = []
-        for i, chunk in enumerate(chunks):
-            summary_part = summarize_chunk(chunk, i == 0, i == len(chunks) - 1, len(chunks), system_prompt)
-            chunk_summaries.append(summary_part)
-        summary = combine_summaries(chunk_summaries, system_prompt)
+    summary = build_summary(transcript_text, summary_instructions)
 
     return {
         "status": "success",
         "summary": summary,
     }
+
+
+@app.post("/api/transcripts/{transcript_id}/summary")
+async def generate_transcript_summary(
+    transcript_id: int,
+    summary_instructions: str = Form(None),
+    username: str = Depends(authenticate),
+):
+    """Generate a summary for a stored transcript and save it (replaces any existing summary)."""
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        "SELECT transcript FROM transcripts WHERE id = ? AND username = ?",
+        (transcript_id, username),
+    )
+    row = c.fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(status_code=404, detail="Transcript not found")
+
+    summary = build_summary(row["transcript"], summary_instructions)
+
+    now = datetime.now(BELGRADE_TZ).isoformat()
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        "UPDATE transcripts SET summary = ?, updated_at = ? WHERE id = ? AND username = ?",
+        (summary, now, transcript_id, username),
+    )
+    conn.commit()
+    conn.close()
+    return {"status": "success", "summary": summary}
 
 
 @app.get("/api/export")
@@ -802,13 +833,14 @@ File size: {t['file_size']} bytes
 """
             zipf.writestr(f"transcripts/{safe_name}_transcript.txt", content_text)
 
-            summary_text = f"""=== SUMMARY ===
+            if t['summary']:
+                summary_text = f"""=== SUMMARY ===
 Source: {t['original_filename'] or 'audio'}
 Date: {t['created_at']}
 
 {t['summary']}
 """
-            zipf.writestr(f"summaries/{safe_name}_summary.txt", summary_text)
+                zipf.writestr(f"summaries/{safe_name}_summary.txt", summary_text)
 
         for n in notes:
             nid = n['id']

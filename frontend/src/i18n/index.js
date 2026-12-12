@@ -29,6 +29,14 @@ const translations = {
     // Results
     fullTranscript: 'Puna transkripcija',
     therapistSummary: 'Psihoterapeutski sažetak',
+    generateSummaryOption: 'Generiši sažetak (traje duže)',
+    transcribingOnlyLabel: 'Transkripcija',
+    noSummaryYet: 'Sažetak nije generisan za ovaj snimak.',
+    generateSummary: 'Generiši sažetak',
+    generatingSummary: 'Generišem...',
+    newSummary: 'Novi',
+    confirmRegenerateSummary: 'Zameniti postojeći sažetak novim?',
+    summaryFailed: 'Generisanje sažetka nije uspelo. Pokušajte ponovo.',
     copy: 'Kopiraj',
     
     // Session info
@@ -161,6 +169,14 @@ const translations = {
     // Results
     fullTranscript: 'Full transcript',
     therapistSummary: 'Psychotherapist summary',
+    generateSummaryOption: 'Generate summary (takes longer)',
+    transcribingOnlyLabel: 'Transcribing',
+    noSummaryYet: 'No summary was generated for this recording.',
+    generateSummary: 'Generate summary',
+    generatingSummary: 'Generating...',
+    newSummary: 'New',
+    confirmRegenerateSummary: 'Replace the existing summary with a new one?',
+    summaryFailed: 'Summary generation failed. Please try again.',
     copy: 'Copy',
     
     // Session info

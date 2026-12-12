@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import ScrollArea from './ScrollArea'
 
 export default function TranscriptBox({ transcript, lang }) {
   const copyTranscript = () => {
@@ -6,8 +7,8 @@ export default function TranscriptBox({ transcript, lang }) {
   }
 
   return (
-    <div className="glass-panel p-6">
-      <div className="flex items-center justify-between mb-4">
+    <div className="glass-panel p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div className="flex items-center gap-2">
           <span className="text-psy-light">📝</span>
           <h3 className="font-semibold text-white">{t('fullTranscript', lang)}</h3>
@@ -20,9 +21,9 @@ export default function TranscriptBox({ transcript, lang }) {
           {t('copy', lang)}
         </button>
       </div>
-      <div className="bg-dark-900/50 rounded-xl p-4 overflow-x-auto max-h-[60vh] overflow-y-auto border border-white/5">
-        <pre className="text-sm text-slate-300 leading-relaxed whitespace-pre-wrap font-mono">{transcript}</pre>
-      </div>
+      <ScrollArea className="bg-dark-900/50 rounded-xl p-4 pr-6 border border-white/5">
+        <pre className="text-sm text-slate-300 leading-relaxed whitespace-pre-wrap break-words font-mono">{transcript}</pre>
+      </ScrollArea>
     </div>
   )
 }

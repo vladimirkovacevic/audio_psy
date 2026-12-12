@@ -2,6 +2,14 @@ import { useState } from 'react'
 import { t } from '../i18n'
 import LabelBadge from './LabelBadge'
 
+// Label colors are hex strings (e.g. "#287BCB"). Tailwind can't generate classes for
+// values only known at runtime, so apply them inline with hex alpha suffixes.
+const labelStyle = (color) => ({
+  backgroundColor: color + '15',
+  borderColor: color + '40',
+  color,
+})
+
 export default function HistoryList({ transcripts, onSelect, onRename, onDelete, searchQuery, setSearchQuery, lang, backendUrl, labels, setLabels, selectedLabel, setSelectedLabel }) {
   const [editingId, setEditingId] = useState(null)
   const [editName, setEditName] = useState('')
@@ -83,31 +91,30 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
   })
 
   return (
-    <div className="glass-panel p-6 mb-8">
-      <div className="flex items-center justify-between mb-4">
+    <div className="glass-panel p-4 sm:p-6 mb-8">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between mb-4">
         <div className="flex items-center gap-2">
           <span className="text-psy-light">📚</span>
           <h3 className="font-semibold text-white">{t('previousTranscripts', lang)}</h3>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setSelectedLabel(null)}
-            className={`text-xs font-semibold px-3 py-2 rounded-lg transition-colors ${!selectedLabel ? 'bg-psy-blue/20 text-psy-light border-psy-blue/20' : 'bg-dark-900 border-white/10 text-slate-300 hover:border-white/30'}`}
+            className={!selectedLabel ? 'text-xs font-semibold px-3 py-2 rounded-lg transition-colors bg-psy-blue/20 text-psy-light border-psy-blue/20' : 'text-xs font-semibold px-3 py-2 rounded-lg transition-colors bg-dark-900 border-white/10 text-slate-300 hover:border-white/30'}
           >
             {t('filterByLabel', lang)}
           </button>
-          <div className="flex items-center gap-1 overflow-x-auto pb-1">
-            {labels.map((label) => (
-              <button
-                key={label.id}
-                onClick={() => handleFilterByLabel(label)}
-                className={`px-2 py-1 rounded-full text-xs font-medium border transition-all ${selectedLabel?.id === label.id ? 'bg-white/20 border-white text-white' : 'bg-dark-900 border-' + label.color + '20 text-' + label.color + ' border-' + label.color + '40 hover:bg-' + label.color + '10'}`}
-              >
-                {label.name}
-              </button>
-            ))}
-          </div>
-          <div className="relative">
+          {labels.map((label) => (
+            <button
+              key={label.id}
+              onClick={() => handleFilterByLabel(label)}
+              className={selectedLabel?.id === label.id ? 'px-2 py-1 rounded-full text-xs font-medium border transition-all bg-white/20 border-white text-white' : 'px-2 py-1 rounded-full text-xs font-medium border transition-all hover:brightness-125'}
+              style={selectedLabel?.id === label.id ? undefined : labelStyle(label.color)}
+            >
+              {label.name}
+            </button>
+          ))}
+          <div className="relative w-full lg:w-auto">
             <input
               type="text"
               className="input-field pr-10"
@@ -189,7 +196,7 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                     </>
                   )}
                 </div>
-                <div className="flex items-center gap-2 ml-4">
+                <div className="flex items-center gap-3 ml-2 sm:ml-4">
                   <button
                     onClick={(e) => { e.stopPropagation(); setEditingId(tItem.id); setEditName(tItem.custom_name || tItem.filename) }}
                     className="text-slate-400 hover:text-psy-light"

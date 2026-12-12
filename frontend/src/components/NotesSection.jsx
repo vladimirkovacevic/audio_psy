@@ -134,7 +134,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
   }
 
   return (
-    <div className="glass-panel p-6 mb-8">
+    <div className="glass-panel p-4 sm:p-6 mb-8">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
           <span className="text-psy-light">📝</span>
@@ -165,7 +165,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
                 ) : (
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-2">
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
                         <span className="font-medium text-white">{note.title}</span>
                         <span className="text-xs text-slate-500">{new Date(note.updated_at).toLocaleString('sr-SP', { timeZone: 'Europe/Belgrade', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
                         {note.labels && note.labels.length > 0 && (
@@ -181,7 +181,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
                       </div>
                       <div className="text-sm text-slate-300 whitespace-pre-wrap">{note.content}</div>
                     </div>
-                    <div className="flex items-center gap-2 ml-4">
+                    <div className="flex items-center gap-3 ml-2 sm:ml-4">
                       <button onClick={() => { setEditingId(note.id); setEditTitle(note.title); setEditContent(note.content) }} className="text-slate-400 hover:text-psy-light" title="Edit">✏️</button>
                       <button onClick={() => handleDeleteNote(note.id)} className="text-slate-400 hover:text-red-400" title="Delete">🗑️</button>
                       <button

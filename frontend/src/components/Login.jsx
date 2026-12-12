@@ -28,7 +28,7 @@ export default function Login({ onLogin, lang, onChangeLang, backendUrl }) {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-dark-950 via-dark-900 to-dark-950 p-4">
-      <div className="glass-panel p-8 md:p-12 max-w-md w-full mx-auto">
+      <div className="glass-panel p-6 sm:p-8 md:p-12 max-w-md w-full mx-auto">
         <div className="flex justify-between items-center mb-8">
           <h1 className="text-2xl font-bold text-white tracking-tight">{appName}</h1>
           <LanguageSelector lang={lang} onChange={onChangeLang} />

@@ -296,7 +296,7 @@ SUMMARY:
           <h1 className="text-2xl font-bold text-white">{t('settings', lang)}</h1>
         </div>
 
-        <div className="glass-panel p-8">
+        <div className="glass-panel p-4 sm:p-8">
           {/* Summary Format */}
           <div className="mb-8">
             <h2 className="text-lg font-semibold text-white mb-4">{t('summaryFormat', lang)}</h2>
@@ -411,12 +411,12 @@ SUMMARY:
                       <div className="flex items-center gap-3">
                         <LabelBadge label={label} />
                         {editingLabelId === label.id ? (
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <input
                               type="text"
                               value={editLabelName}
                               onChange={(e) => setEditLabelName(e.target.value)}
-                              className="input-field text-sm w-32"
+                              className="input-field text-sm w-28 sm:w-32"
                             />
                             <input
                               type="color"

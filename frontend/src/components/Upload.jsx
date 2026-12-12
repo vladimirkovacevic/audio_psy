@@ -30,8 +30,10 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
   const justUploadedRef = useRef(false)
   const [labels, setLabels] = useState([])
   const [selectedLabel, setSelectedLabel] = useState(null)
-  const [regenerating, setRegenerating] = useState(false)
-  const [summaryText, setSummaryText] = useState(null)
+  // Summaries are optional: skipping them makes uploads faster. Off by default.
+  const [withSummary, setWithSummary] = useState(false)
+  // Id of the transcript whose summary is currently being generated.
+  const [summaryBusyId, setSummaryBusyId] = useState(null)
 
   const fetchTranscripts = useCallback(async () => {
     if (justUploadedRef.current) {
@@ -173,7 +175,8 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     const formData = new FormData()
     formData.append('file', file)
 
-    if (summarySettings?.instructions) {
+    formData.append('generate_summary', String(withSummary))
+    if (withSummary && summarySettings?.instructions) {
       formData.append('summary_instructions', summarySettings.instructions)
     }
 
@@ -240,40 +243,36 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     xhr.setRequestHeader('Authorization', getAuthHeader())
 
     xhr.send(formData)
-  }, [file, backendUrl, summarySettings])
+  }, [file, backendUrl, summarySettings, withSummary])
 
-  const handleRegenerateSummary = useCallback(async (transcriptText) => {
-    setRegenerating(true)
+  // Generates the summary for a stored transcript. The server saves it, so it is
+  // still there next time the transcript is opened. Resolves to true on success.
+  const handleGenerateSummary = useCallback(async (transcriptId) => {
+    setSummaryBusyId(transcriptId)
     try {
+      const instructions = summarySettings?.instructions
       const formData = new FormData()
-      formData.append('transcript_text', transcriptText)
-      if (summarySettings?.instructions) {
-        formData.append('summary_instructions', summarySettings.instructions)
-      }
+      if (instructions) formData.append('summary_instructions', instructions)
 
-      const response = await fetch(`${backendUrl}/api/summarize`, {
+      const response = await fetch(`${backendUrl}/api/transcripts/${transcriptId}/summary`, {
         method: 'POST',
-        headers: {
-          ...authHeaders(),
-        },
-        body: formData,
+        headers: { ...authHeaders() },
+        body: instructions ? formData : undefined,
       })
-
-      if (response.ok) {
-        const data = await response.json()
-        setSelectedTranscript(prev => ({ ...prev, summary: data.summary }))
-        setResult(prev => ({ ...prev, summary: data.summary }))
-        setSummaryText(data.summary)
-        return data.summary
-      } else {
-        console.error('Regenerate failed:', response.status)
-        return null
+      if (!response.ok) {
+        console.error('Generate summary failed:', response.status)
+        return false
       }
+      const data = await response.json()
+      // The user may have opened another transcript meanwhile; only update the same one.
+      setSelectedTranscript(prev => (prev && prev.id === transcriptId ? { ...prev, summary: data.summary } : prev))
+      setResult(prev => (prev && prev.id === transcriptId ? { ...prev, summary: data.summary } : prev))
+      return true
     } catch (e) {
-      console.error('Regenerate error:', e)
-      return null
+      console.error('Generate summary error:', e)
+      return false
     } finally {
-      setRegenerating(false)
+      setSummaryBusyId(prev => (prev === transcriptId ? null : prev))
     }
   }, [backendUrl, summarySettings])
 
@@ -334,7 +333,6 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
         const data = await response.json()
         setResult(data)
         setSelectedTranscript(data)
-        setSummaryText(null)
         setViewMode('transcript')
       } else {
         console.error('Load transcript failed')
@@ -425,16 +423,16 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
   const allowedTypes = ['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4', 'audio/m4a', 'audio/webm', 'audio/flac', 'audio/aac']
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8">
+    <div className="max-w-4xl mx-auto px-3 py-4 sm:px-4 sm:py-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <img src={logoSrc} alt="Logo" className="w-10 h-10 rounded-lg object-cover" />
-          <h1 className="text-4xl font-bold text-white mb-0 tracking-tight">
+          <h1 className="text-3xl sm:text-4xl font-bold text-white mb-0 tracking-tight">
             {lang === 'sr' ? 'TerapAI' : 'TherapyAI'}
           </h1>
         </div>
-        <p className="text-slate-400 text-sm">{t('appTagline', lang)}</p>
-        <div className="flex items-center gap-3 mt-4 md:mt-0">
+        <p className="text-slate-400 text-sm my-2 md:my-0">{t('appTagline', lang)}</p>
+        <div className="flex flex-wrap items-center gap-3 mt-2 md:mt-0">
           <button
             onClick={onSettings}
             className="bg-dark-900 border border-white/10 text-white px-3 py-2 rounded-lg hover:bg-white/10 transition-colors text-sm"
@@ -466,23 +464,22 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
           <div className="flex flex-col gap-6 mb-8">
             <TranscriptBox transcript={selectedTranscript.transcript} lang={lang} />
             <SummaryBox
-              summary={summaryText || selectedTranscript.summary}
+              key={selectedTranscript.id}
+              summary={selectedTranscript.summary}
               lang={lang}
-              transcript={selectedTranscript.transcript}
-              onRegenerate={handleRegenerateSummary}
-              regenerating={regenerating}
-              onRegeneratingChange={setRegenerating}
+              onGenerate={() => handleGenerateSummary(selectedTranscript.id)}
+              generating={summaryBusyId === selectedTranscript.id}
             />
           </div>
 
-          <div className="glass-panel p-6">
+          <div className="glass-panel p-4 sm:p-6">
             <h3 className="text-sm font-medium text-slate-400 mb-3 uppercase tracking-wider">{t('sessionInfo', lang)}</h3>
-            <div className="grid grid-cols-2 gap-4 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
               <div className="flex items-center gap-2">
                 <span className="text-slate-500">{t('userLabel', lang)}:</span>
                 <span className="text-white">{selectedTranscript.username}</span>
               </div>
-              <div className="flex items-center gap-2 justify-end text-right">
+              <div className="flex items-center gap-2 sm:justify-end sm:text-right">
                 <span className="text-slate-500">{t('statusLabel', lang)}:</span>
                 <span className="text-psy-light font-medium">{t('statusCompleted', lang)}</span>
               </div>
@@ -490,7 +487,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
                 <span className="text-slate-500">{t('dateLabel', lang)}:</span>
                 <span className="text-white">{new Date(selectedTranscript.created_at).toLocaleString('sr-SP', { timeZone: 'Europe/Belgrade' })}</span>
               </div>
-              <div className="flex items-center gap-2 justify-end text-right">
+              <div className="flex items-center gap-2 sm:justify-end sm:text-right">
                 <span className="text-slate-500">{t('nameLabel', lang)}:</span>
                 <span className="text-white">{selectedTranscript.custom_name || selectedTranscript.filename}</span>
               </div>
@@ -502,7 +499,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
                     : 'N/A'}
                 </span>
               </div>
-              <div className="flex items-center gap-2 justify-end text-right">
+              <div className="flex items-center gap-2 sm:justify-end sm:text-right">
                 <span className="text-slate-500">{t('processingTime', lang)}:</span>
                 <span className="text-white">
                   {selectedTranscript.processing_time_seconds !== null && selectedTranscript.processing_time_seconds !== undefined
@@ -514,7 +511,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
                 <span className="text-slate-500">{t('wordCount', lang)}:</span>
                 <span className="text-white">{selectedTranscript.word_count ?? 'N/A'}</span>
               </div>
-              <div className="col-span-2 mt-2 pt-4 border-t border-white/5">
+              <div className="sm:col-span-2 mt-2 pt-4 border-t border-white/5">
                 <div className="text-slate-500 mb-2">{t('labels', lang)}:</div>
                 <TranscriptLabels
                   labels={selectedTranscript.labels || []}
@@ -540,7 +537,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
 
       {viewMode === 'home' && (
         <>
-          <div className="glass-panel p-6 mb-4">
+          <div className="glass-panel p-4 sm:p-6 mb-4">
             <form onSubmit={handleUpload} className="space-y-3">
               <div className="flex items-center gap-3">
                 <label className="flex-1 block text-sm font-medium text-slate-300">
@@ -569,6 +566,17 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
                 )}
               </div>
 
+              <label className="flex items-start gap-3 py-1 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={withSummary}
+                  onChange={(e) => setWithSummary(e.target.checked)}
+                  disabled={uploading || processing}
+                  className="mt-0.5 w-5 h-5 shrink-0 accent-psy-blue"
+                />
+                <span className="text-sm text-slate-300">{t('generateSummaryOption', lang)}</span>
+              </label>
+
               {(uploading || processing || completed) && startTime && (
                 <div className="bg-dark-900 rounded-xl p-4 border border-white/5">
                   {uploading && (
@@ -588,7 +596,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
                   {processing && !uploading && (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-xs text-slate-400 font-medium">{t('transcribingLabel', lang)}</span>
+                        <span className="text-xs text-slate-400 font-medium">{t(withSummary ? 'transcribingLabel' : 'transcribingOnlyLabel', lang)}</span>
                         <span className="text-xs font-bold text-psy-light">{processProgress}%</span>
                       </div>
                       <div className="w-full bg-dark-800 rounded-full h-2">

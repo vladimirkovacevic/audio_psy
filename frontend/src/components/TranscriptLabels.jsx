@@ -100,13 +100,13 @@ export default function TranscriptLabels({ labels = [], allLabels = [], onAdd, o
 
           <form onSubmit={handleCreate}>
             <div className="text-xs text-slate-500 mb-2">{t('newLabel', lang)}</div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={t('labelName', lang)}
-                className="input-field text-sm flex-1"
+                className="input-field text-sm flex-1 min-w-[8rem]"
               />
               <input
                 type="color"

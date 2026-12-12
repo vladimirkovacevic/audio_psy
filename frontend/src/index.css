@@ -7,7 +7,8 @@
     @apply bg-dark-950 text-slate-200 antialiased;
     font-family: 'Inter', system-ui, sans-serif;
     font-size: 110%;
-    font-size: 110%;
+    /* Keep content clear of notches / the status bar (viewport-fit=cover). */
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
 }
 
@@ -26,5 +27,42 @@
 
   .btn-copy {
     @apply bg-white/10 hover:bg-white/20 text-white text-sm font-medium px-3 py-2 rounded-lg transition-all active:scale-[0.95];
+  }
+
+  /* Scrollable text box (see ScrollArea.jsx). The max-height is declared twice so
+     browsers without dvh support fall back to vh. */
+  .scroll-area {
+    overflow-x: hidden;
+    overflow-y: auto;
+    max-height: 60vh;
+    max-height: 60dvh;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .scroll-indicator {
+    display: none;
+  }
+}
+
+/* Touch devices: phone browsers hide native scrollbars until you scroll, so hide
+   the native one and show ScrollArea's always-visible indicator instead. */
+@media (hover: none) and (pointer: coarse) {
+  .scroll-area {
+    scrollbar-width: none;
+  }
+  .scroll-area::-webkit-scrollbar {
+    display: none;
+  }
+  .scroll-indicator {
+    display: block;
+  }
+}
+
+/* iOS Safari zooms the page when focusing a field with a font size under 16px. */
+@media (max-width: 639px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='color']):not([type='file']),
+  textarea,
+  select {
+    font-size: 16px !important;
   }
 }
