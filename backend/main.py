@@ -6,6 +6,7 @@ import sqlite3
 import json
 import time
 import re
+import hashlib
 import io
 import zipfile
 import secrets
@@ -63,7 +64,8 @@ def authenticate(credentials: HTTPBasicCredentials = Depends(security)):
     conn.close()
     if row:
         stored_hash = row[0]
-        correct_password = secrets.compare_digest(credentials.password.encode(), stored_hash.encode())
+        input_hash = hashlib.sha256(credentials.password.encode()).hexdigest()
+        correct_password = secrets.compare_digest(input_hash.encode(), stored_hash.encode())
     else:
         correct_password = False
     if not correct_password:
