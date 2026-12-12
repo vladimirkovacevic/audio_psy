@@ -11,8 +11,10 @@ export default function App() {
   const [summarySettings, setSummarySettings] = useState(null)
   const [uploadKey, setUploadKey] = useState(0)
   const [initialized, setInitialized] = useState(false)
+  const [initError, setInitError] = useState(null)
 
-  // Check for saved login, language, and settings on app load
+  const backendUrl = import.meta.env.VITE_BACKEND_URL || ''
+
   useEffect(() => {
     try {
       const savedUser = getSavedUser()
@@ -22,7 +24,6 @@ export default function App() {
         setUser(savedUser)
         setView('app')
       } else {
-        // Older sessions stored only the username; require a fresh login.
         clearAuth()
       }
       if (savedLang) {
@@ -46,7 +47,6 @@ export default function App() {
           })
         }
       } else {
-        // Default: GIRP format
         setSummarySettings({
           format: 'girp',
           useCustom: false,
@@ -61,11 +61,10 @@ export default function App() {
       }
     } catch (e) {
       console.error('Failed to initialize app:', e)
+      setInitError(e.message || 'Unknown initialization error')
     }
     setInitialized(true)
   }, [])
-
-  const backendUrl = import.meta.env.VITE_BACKEND_URL || ''
 
   const logout = () => {
     clearAuth()
@@ -73,21 +72,41 @@ export default function App() {
     setView('login')
   }
 
-  // If stored credentials are no longer accepted (e.g. password changed), log out.
   useEffect(() => {
     if (!initialized || view === 'login' || !backendUrl) return
     verifyAuth(backendUrl).then((ok) => { if (!ok) logout() })
   }, [initialized, backendUrl])
 
   if (!initialized) {
-    return null
+    return (
+      <div className="min-h-screen bg-dark-950 flex items-center justify-center p-6">
+        <div className="glass-panel p-8 max-w-md w-full text-center">
+          <h1 className="text-2xl font-bold text-white mb-6">Audio Psy</h1>
+          <p className="text-slate-400">Loading...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (initError) {
+    return (
+      <div className="min-h-screen bg-dark-950 flex items-center justify-center p-6">
+        <div className="glass-panel p-8 max-w-md w-full text-center">
+          <h1 className="text-2xl font-bold text-white mb-6">Error</h1>
+          <p className="text-slate-400 mb-6">{initError}</p>
+          <button className="btn-primary" onClick={() => window.location.reload()}>
+            Retry
+          </button>
+        </div>
+      </div>
+    )
   }
 
   if (!backendUrl) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-dark-950 p-6">
+      <div className="min-h-screen bg-dark-950 flex items-center justify-center p-6">
         <div className="glass-panel p-8 max-w-md w-full text-center">
-          <h1 className="text-2xl font-bold text-white mb-6">TherapyAI</h1>
+          <h1 className="text-2xl font-bold text-white mb-6">Audio Psy</h1>
           <p className="text-slate-400 mb-6">
             Configuration error: <code className="text-psy-light">VITE_BACKEND_URL</code> is not set.<br />
             Please add it in your Vercel project settings and redeploy.

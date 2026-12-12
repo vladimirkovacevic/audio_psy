@@ -110,7 +110,8 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
       setElapsedTime(`${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`)
     }, 1000)
 
-    return () => {
+    return (
+    <ErrorBoundary>) => {
       if (elapsedTimerRef.current) {
         clearInterval(elapsedTimerRef.current)
         elapsedTimerRef.current = null
