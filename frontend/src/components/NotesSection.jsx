@@ -14,7 +14,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
   const [newLabelIds, setNewLabelIds] = useState([])
   const [error, setError] = useState('')
   const [labels, setLabels] = useState([])
-  const [noteLabelDropdown, setNoteLabelDropdown] = useState(null)
+  const [noteLabelDropdown, setNoteLabelDropdown] = useState(null) // noteId being edited for labels
 
   const fetchNotes = () => {
     setLoading(true)
@@ -22,9 +22,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
       ? `${backendUrl}/api/transcripts/${transcriptId}/notes`
       : `${backendUrl}/api/notes`
     fetch(url, {
-      headers: {
-        ...authHeaders(),
-      },
+      headers: { ...authHeaders() },
     })
       .then(async (res) => {
         if (res.ok) {
@@ -40,15 +38,10 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
 
   const fetchLabels = () => {
     fetch(`${backendUrl}/api/labels`, {
-      headers: {
-        ...authHeaders(),
-      },
+      headers: { ...authHeaders() },
     })
       .then(async (res) => {
-        if (res.ok) {
-          const data = await res.json()
-          setLabels(data)
-        }
+        if (res.ok) setLabels(await res.json())
       })
       .catch(() => {})
   }
@@ -62,15 +55,10 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
     e.preventDefault()
     setError('')
     try {
-      const url = transcriptId
-        ? `${backendUrl}/api/transcripts/${transcriptId}/notes`
-        : `${backendUrl}/api/notes`
+      const url = transcriptId ? `${backendUrl}/api/transcripts/${transcriptId}/notes` : `${backendUrl}/api/notes`
       const response = await fetch(url, {
         method: 'POST',
-        headers: {
-          ...authHeaders(),
-          'Content-Type': 'application/json',
-        },
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: newTitle, content: newContent }),
       })
       const responseText = await response.text()
@@ -79,10 +67,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
         if (newLabelIds.length > 0) {
           for (const labelId of newLabelIds) {
             await fetch(`${backendUrl}/api/labels/${labelId}/notes/${data.id}`, {
-              method: 'POST',
-              headers: {
-                ...authHeaders(),
-              },
+              method: 'POST', headers: { ...authHeaders() },
             })
           }
         }
@@ -102,44 +87,27 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
     try {
       const response = await fetch(`${backendUrl}/api/notes/${id}`, {
         method: 'PUT',
-        headers: {
-          ...authHeaders(),
-          'Content-Type': 'application/json',
-        },
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: editTitle, content: editContent }),
       })
       if (response.ok) {
         const data = await response.json()
         setNotes(notes.map(n => n.id === id ? data : n))
         setEditingId(null)
-      } else {
-        setError(t('failedToUpdateNote', lang))
-      }
-    } catch (e) {
-      setError(t('failedToUpdateNote', lang))
-    }
+      } else setError(t('failedToUpdateNote', lang))
+    } catch (e) { setError(t('failedToUpdateNote', lang)) }
   }
 
   const handleDeleteNote = async (id) => {
     if (!window.confirm(t('confirmDeleteNote', lang))) return
     try {
-      const url = transcriptId
-        ? `${backendUrl}/api/transcripts/${transcriptId}/notes/${id}`
-        : `${backendUrl}/api/notes/${id}`
+      const url = transcriptId ? `${backendUrl}/api/transcripts/${transcriptId}/notes/${id}` : `${backendUrl}/api/notes/${id}`
       const response = await fetch(url, {
-        method: 'DELETE',
-        headers: {
-          ...authHeaders(),
-        },
+        method: 'DELETE', headers: { ...authHeaders() },
       })
-      if (response.ok) {
-        setNotes(notes.filter(n => n.id !== id))
-      } else {
-        setError(t('failedToDeleteNote', lang))
-      }
-    } catch (e) {
-      setError(t('failedToDeleteNote', lang))
-    }
+      if (response.ok) setNotes(notes.filter(n => n.id !== id))
+      else setError(t('failedToDeleteNote', lang))
+    } catch (e) { setError(t('failedToDeleteNote', lang)) }
   }
 
   const toggleLabel = (labelId) => {
@@ -149,29 +117,20 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
   const handleToggleLabelOnNote = async (noteId, labelId) => {
     const note = notes.find(n => n.id === noteId)
     const hasLabel = note.labels?.some(l => l.id === labelId)
-
     try {
       if (hasLabel) {
-        await fetch(`${backendUrl}/api/labels/${labelId}/notes/${noteId}`, {
-          method: 'DELETE',
-          headers: {
-            ...authHeaders(),
-          },
-        })
+        await fetch(`${backendUrl}/api/labels/${labelId}/notes/${noteId}`, { method: 'DELETE', headers: { ...authHeaders() } })
         setNotes(notes.map(n => n.id === noteId ? { ...n, labels: n.labels.filter(l => l.id !== labelId) } : n))
       } else {
-        await fetch(`${backendUrl}/api/labels/${labelId}/notes/${noteId}`, {
-          method: 'POST',
-          headers: {
-            ...authHeaders(),
-          },
-        })
+        await fetch(`${backendUrl}/api/labels/${labelId}/notes/${noteId}`, { method: 'POST', headers: { ...authHeaders() } })
         const label = labels.find(l => l.id === labelId)
         setNotes(notes.map(n => n.id === noteId ? { ...n, labels: [...(n.labels || []), label] } : n))
       }
-    } catch (e) {
-      console.error('Failed to toggle label on note', e)
-    }
+    } catch (e) { console.error('Failed to toggle label on note', e) }
+  }
+
+  const handleToggleLabelDropdown = (noteId) => {
+    setNoteLabelDropdown(noteLabelDropdown === noteId ? null : noteId)
   }
 
   return (
@@ -181,25 +140,13 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
           <span className="text-psy-light">📝</span>
           <h3 className="font-semibold text-white">{t('personalNotes', lang)}</h3>
         </div>
-        <button
-          onClick={() => fetchLabels()}
-          className="text-xs font-medium text-psy-blue hover:text-psy-light bg-psy-blue/10 px-2 py-1 rounded border border-psy-blue/20"
-        >
-          ↻
-        </button>
+        <button onClick={() => fetchLabels()} className="text-xs font-medium text-psy-blue hover:text-psy-light bg-psy-blue/10 px-2 py-1 rounded border border-psy-blue/20">↻</button>
       </div>
 
-      {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-lg text-sm mb-4">
-          {error}
-        </div>
-      )}
+      {error && <div className="bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-lg text-sm mb-4">{error}</div>}
 
-      {/* Notes list */}
       {notes.length === 0 ? (
-        <div className="text-center py-6 text-slate-500">
-          {t('noNotes', lang)}
-        </div>
+        <div className="text-center py-6 text-slate-500">{t('noNotes', lang)}</div>
       ) : (
         <div className="space-y-3">
           {notes.map((note) => {
@@ -208,30 +155,11 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
               <div key={note.id} className="bg-dark-900 border border-white/5 rounded-xl p-4">
                 {isEditing ? (
                   <div className="space-y-3">
-                    <input
-                      type="text"
-                      className="input-field text-sm"
-                      value={editTitle}
-                      onChange={(e) => setEditTitle(e.target.value)}
-                    />
-                    <textarea
-                      className="input-field text-sm min-h-[100px]"
-                      value={editContent}
-                      onChange={(e) => setEditContent(e.target.value)}
-                    />
+                    <input type="text" className="input-field text-sm" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
+                    <textarea className="input-field text-sm min-h-[100px]" value={editContent} onChange={(e) => setEditContent(e.target.value)} />
                     <div className="flex gap-2">
-                      <button
-                        onClick={() => handleUpdateNote(note.id)}
-                        className="btn-primary w-auto px-6 flex-1"
-                      >
-                        Save
-                      </button>
-                      <button
-                        onClick={() => setEditingId(null)}
-                        className="text-slate-400 hover:text-white px-3 py-2.5 rounded-lg bg-white/10 hover:bg-white/20"
-                      >
-                        Cancel
-                      </button>
+                      <button onClick={() => handleUpdateNote(note.id)} className="btn-primary w-auto px-6 flex-1">Save</button>
+                      <button onClick={() => setEditingId(null)} className="text-slate-400 hover:text-white px-3 py-2.5 rounded-lg bg-white/10 hover:bg-white/20">Cancel</button>
                     </div>
                   </div>
                 ) : (
@@ -239,79 +167,47 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-2">
                         <span className="font-medium text-white">{note.title}</span>
-                        <span className="text-xs text-slate-500">
-                          {new Date(note.updated_at).toLocaleString('sr-SP', { timeZone: 'Europe/Belgrade', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                        </span>
+                        <span className="text-xs text-slate-500">{new Date(note.updated_at).toLocaleString('sr-SP', { timeZone: 'Europe/Belgrade', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
                         {note.labels && note.labels.length > 0 && (
                           <span className="ml-2">
                             {note.labels.map((label) => (
-                              <LabelBadge key={label.id} label={label} onClick={() => handleToggleLabelOnNote(note.id, label.id)} />
+                              <LabelBadge key={label.id} label={label} onClick={(e) => { e.stopPropagation(); handleToggleLabelOnNote(note.id, label.id) }} />
                             ))}
                           </span>
                         )}
                         {note.transcript_id && (
-                          <span className="ml-2 text-xs text-psy-light bg-psy-blue/10 border border-psy-blue/20 px-2 py-0.5 rounded">
-                            {t('linkedToTranscript', lang)}
-                          </span>
+                          <span className="ml-2 text-xs text-psy-light bg-psy-blue/10 border border-psy-blue/20 px-2 py-0.5 rounded">{t('linkedToTranscript', lang)}</span>
                         )}
                       </div>
                       <div className="text-sm text-slate-300 whitespace-pre-wrap">{note.content}</div>
                     </div>
                     <div className="flex items-center gap-2 ml-4">
+                      <button onClick={() => { setEditingId(note.id); setEditTitle(note.title); setEditContent(note.content) }} className="text-slate-400 hover:text-psy-light" title="Edit">✏️</button>
+                      <button onClick={() => handleDeleteNote(note.id)} className="text-slate-400 hover:text-red-400" title="Delete">🗑️</button>
                       <button
-                        onClick={() => {
-                          setEditingId(note.id)
-                          setEditTitle(note.title)
-                          setEditContent(note.content)
-                        }}
-                        className="text-slate-400 hover:text-psy-light"
-                        title="Edit"
-                      >
-                        ✏️
-                      </button>
-                      <button
-                        onClick={() => handleDeleteNote(note.id)}
-                        className="text-slate-400 hover:text-red-400"
-                        title="Delete"
-                      >
-                        🗑️
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setNoteLabelDropdown(note.id)
-                        }}
-                        className="text-slate-400 hover:text-psy-light"
-                        title="Add label"
+                        onClick={(e) => { e.stopPropagation(); setNoteLabelDropdown(note.id) }}
+                        className="text-slate-400 hover:text-psy-light" title="Add label"
                       >
                         🏷️
                       </button>
                       {noteLabelDropdown === note.id && (
-                        <div className="absolute mt-2 right-0 w-48 bg-dark-900 border border-white/5 rounded-lg p-2 shadow-lg z-50">
-                          <div className="px-2 py-2">
-                            <div className="text-xs text-slate-500 mb-2">Add label:</div>
-                            {labels.filter(l => !note.labels?.some(nl => nl.id === l.id)).map((label) => (
-                              <button
-                                key={label.id}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  handleToggleLabelOnNote(note.id, label.id)
-                                  setNoteLabelDropdown(null)
-                                }}
-                                className={`flex items-center gap-2 px-3 py-2 rounded hover:bg-white/10 ${newLabelIds.includes(label.id) ? 'bg-white/20 border-white text-white' : ''}`}
-                              >
-                                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: label.color }}></div>
-                                {label.name}
-                              </button>
-                            ))}
-                            {labels.filter(l => !note.labels?.some(nl => nl.id === l.id)).length === 0 && (
-                              <div className="px-2 py-1 text-xs text-slate-500">
-                                No available labels
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
+                        <div className="absolute mt-2 right-0 w-48 bg-dark-900 border border-white/5 rounded-xl p-2 shadow-lg z-50">
+                          <div className="text-xs text-slate-500 mb-2">Add label:</div>
+                          {labels.filter(l => !note.labels?.some(nl => nl.id === l.id)).map((label) => (
+                            <button
+                              key={label.id}
+                              onClick={(e) => { e.stopPropagation(); handleToggleLabelOnNote(note.id, label.id); setNoteLabelDropdown(null) }}
+                              className={`flex items-center gap-2 px-3 py-2 rounded hover:bg-white/10 ${newLabelIds.includes(label.id) ? 'bg-white/20 border-white text-white' : 'text-white'}`}
+                            >
+                              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: label.color }}></div>
+                              {label.name}
+                            </button>
+                          ))}
+                          {labels.filter(l => !note.labels?.some(nl => nl.id === l.id)).length === 0 && (
+                            <div className="px-2 py-1 text-xs text-slate-500">No available labels</div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -325,27 +221,11 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
       <div className="mt-6 pt-6 border-t border-white/5">
         <h4 className="text-sm font-medium text-slate-400 mb-3 uppercase tracking-wider">{t('newNote', lang)}</h4>
         <form onSubmit={handleSaveNote} className="space-y-3">
-          <input
-            type="text"
-            placeholder={t('noteTitle', lang)}
-            className="input-field text-sm"
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-          />
-          <textarea
-            placeholder={t('writeNotes', lang)}
-            className="input-field text-sm min-h-[80px]"
-            value={newContent}
-            onChange={(e) => setNewContent(e.target.value)}
-          />
+          <input type="text" placeholder={t('noteTitle', lang)} className="input-field text-sm" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
+          <textarea placeholder={t('writeNotes', lang)} className="input-field text-sm min-h-[80px]" value={newContent} onChange={(e) => setNewContent(e.target.value)} />
           <div className="flex items-center gap-3">
             <label className="text-xs text-slate-400 cursor-pointer flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={newLabelIds.length > 0}
-                className="rounded bg-dark-900 border-white/20 text-psy-blue focus:ring-psy-blue"
-                onChange={(e) => setNewLabelIds(e.target.checked ? labels.map(l => l.id) : [])}
-              />
+              <input type="checkbox" checked={newLabelIds.length > 0} className="rounded bg-dark-900 border-white/20 text-psy-blue focus:ring-psy-blue" onChange={(e) => setNewLabelIds(e.target.checked ? labels.map(l => l.id) : [])} />
               {t('labels', lang)}
             </label>
             {labels.length > 0 && (
@@ -355,11 +235,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
                     key={label.id}
                     onClick={() => toggleLabel(label.id)}
                     className={`px-2 py-1 rounded text-xs font-medium border transition-all ${newLabelIds.includes(label.id) ? 'bg-white/20 border-white text-white' : 'hover:brightness-125'}`}
-                    style={newLabelIds.includes(label.id) ? undefined : {
-                      backgroundColor: label.color + '15',
-                      borderColor: label.color + '40',
-                      color: label.color,
-                    }}
+                    style={newLabelIds.includes(label.id) ? undefined : { backgroundColor: label.color + '15', borderColor: label.color + '40', color: label.color }}
                   >
                     {label.name}
                   </button>
@@ -367,9 +243,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
               </div>
             )}
           </div>
-          <button type="submit" className="btn-primary w-auto px-6">
-            {t('saveNote', lang)}
-          </button>
+          <button type="submit" className="btn-primary w-auto px-6">{t('saveNote', lang)}</button>
         </form>
       </div>
     </div>
