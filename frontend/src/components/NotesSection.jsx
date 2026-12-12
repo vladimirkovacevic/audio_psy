@@ -3,7 +3,7 @@ import { t } from '../i18n'
 import { authHeaders } from '../auth'
 import LabelBadge from './LabelBadge'
 
-export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
+export default function NotesSection({ user, backendUrl, lang, transcriptId, transcriptName }) {
   const [notes, setNotes] = useState([])
   const [loading, setLoading] = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -75,17 +75,33 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
       const responseText = await response.text()
       if (response.ok) {
         const data = JSON.parse(responseText)
-        if (newLabelIds.length > 0) {
-          for (const labelId of newLabelIds) {
-            await fetch(`${backendUrl}/api/labels/${labelId}/notes/${data.id}`, {
+        // Auto-add transcript name as label when creating note within a transcript context
+        if (transcriptId && transcriptName) {
+          const transcriptLabel = labels.find(l => l.name === transcriptName)
+          if (transcriptLabel) {
+            await fetch(`${backendUrl}/api/labels/${transcriptLabel.id}/notes/${data.id}`, {
               method: 'POST',
               headers: {
                 ...authHeaders(),
               },
             })
+            setNotes([{ ...data, labels: [transcriptLabel] }, ...notes])
+          } else {
+            setNotes([data, ...notes])
           }
+        } else {
+          if (newLabelIds.length > 0) {
+            for (const labelId of newLabelIds) {
+              await fetch(`${backendUrl}/api/labels/${labelId}/notes/${data.id}`, {
+                method: 'POST',
+                headers: {
+                  ...authHeaders(),
+                },
+              })
+            }
+          }
+          setNotes([data, ...notes])
         }
-        setNotes([data, ...notes])
         setNewTitle('')
         setNewContent('')
         setNewLabelIds([])
@@ -276,7 +292,16 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
                         🗑️
                       </button>
                       <button
-                        onClick={() => {}}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          // Open a dropdown to toggle labels on this note
+                          // For now, toggle the first available label or open a menu
+                          const note = notes.find(n => n.id === noteId)
+                          const availableLabels = labels.filter(l => !note.labels?.some(nl => nl.id === l.id))
+                          if (availableLabels.length > 0) {
+                            handleToggleLabelOnNote(note.id, availableLabels[0].id)
+                          }
+                        }}
                         className="text-slate-400 hover:text-psy-light"
                         title="Add label"
                       >
@@ -314,6 +339,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId }) {
                 type="checkbox"
                 checked={newLabelIds.length > 0}
                 className="rounded bg-dark-900 border-white/20 text-psy-blue focus:ring-psy-blue"
+                onChange={(e) => setNewLabelIds(e.target.checked ? labels.map(l => l.id) : [])}
               />
               {t('labels', lang)}
             </label>
