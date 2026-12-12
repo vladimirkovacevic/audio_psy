@@ -5,10 +5,11 @@ const TRACK_INSET = 4
 
 // A scrollable box with a scroll-position indicator along its right edge.
 //
-// Phone browsers hide their scrollbars until you start scrolling, so there is no
-// way to tell how much text is there. On touch devices the native bar is hidden
-// (see .scroll-area in index.css) and this always-visible indicator is shown
-// instead; desktop keeps the normal, draggable scrollbar.
+// Phones (and macOS/iPad with a trackpad) use overlay scrollbars that stay hidden
+// until you start scrolling, so there is no way to tell how much text is there.
+// Whenever the native scrollbar takes up no space (overlay, or hidden on touch
+// devices by .scroll-area in index.css) this always-visible indicator is shown
+// instead. Classic scrollbars (Windows/Linux desktop) are left alone.
 export default function ScrollArea({ children, className = '' }) {
   const scrollRef = useRef(null)
   const contentRef = useRef(null)
@@ -18,7 +19,10 @@ export default function ScrollArea({ children, className = '' }) {
     const el = scrollRef.current
     if (!el) return
     const { scrollTop, scrollHeight, clientHeight } = el
-    if (scrollHeight <= clientHeight + 1) {
+    const cs = getComputedStyle(el)
+    const nativeBarWidth =
+      el.offsetWidth - el.clientWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth)
+    if (scrollHeight <= clientHeight + 1 || nativeBarWidth >= 1) {
       setThumb((prev) => (prev === null ? prev : null))
       return
     }
@@ -49,7 +53,7 @@ export default function ScrollArea({ children, className = '' }) {
       </div>
       {thumb && (
         <div
-          className="scroll-indicator absolute right-1 w-1.5 rounded-full bg-white/10 pointer-events-none"
+          className="absolute right-1 w-1.5 rounded-full bg-white/10 pointer-events-none"
           style={{ top: TRACK_INSET, bottom: TRACK_INSET }}
           aria-hidden="true"
         >

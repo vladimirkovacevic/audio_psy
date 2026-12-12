@@ -38,23 +38,16 @@
     max-height: 60dvh;
     -webkit-overflow-scrolling: touch;
   }
-
-  .scroll-indicator {
-    display: none;
-  }
 }
 
 /* Touch devices: phone browsers hide native scrollbars until you scroll, so hide
-   the native one and show ScrollArea's always-visible indicator instead. */
+   the native one outright; ScrollArea then shows its always-visible indicator. */
 @media (hover: none) and (pointer: coarse) {
   .scroll-area {
     scrollbar-width: none;
   }
   .scroll-area::-webkit-scrollbar {
     display: none;
-  }
-  .scroll-indicator {
-    display: block;
   }
 }
 
