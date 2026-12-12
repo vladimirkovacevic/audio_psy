@@ -220,7 +220,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
           setViewMode('transcript')
         } catch (parseErr) {
           console.error('Parse error:', parseErr)
-          failUpload(t('uploadFailed', lang))
+          failUpload(t('processingFailed', lang))
         }
       } else {
         console.error('Upload failed with status:', xhr.status, xhr.responseText)
@@ -231,7 +231,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
         } catch (e) {
           // not JSON; keep the status code
         }
-        failUpload(`${t('uploadFailed', lang)}: ${detail}`)
+        failUpload(`${t('processingFailed', lang)}: ${detail}`)
       }
     })
 
