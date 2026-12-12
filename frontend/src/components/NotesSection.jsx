@@ -272,10 +272,8 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
                             ))}
                           </span>
                         )}
-                        {note.transcript_id && (
-                          <span className="ml-2 text-xs text-psy-light bg-psy-blue/10 border border-psy-blue/20 px-2 py-0.5 rounded">
-                            {t('linkedToTranscript', lang)}
-                          </span>
+                        {note.transcript_id && transcriptName && (
+                          <LabelBadge label={{ id: 0, name: transcriptName, color: '#287BCB' }} onClick={() => {}} />
                         )}
                       </div>
                       <div className="text-sm text-slate-300 whitespace-pre-wrap">{note.content}</div>
