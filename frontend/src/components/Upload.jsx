@@ -533,6 +533,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
             backendUrl={backendUrl}
             lang={lang}
             transcriptId={selectedTranscript.id}
+            transcriptName={selectedTranscript.custom_name || selectedTranscript.filename}
           />
         </>
       )}
@@ -649,6 +650,8 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
             user={user}
             backendUrl={backendUrl}
             lang={lang}
+            transcriptId={null}
+            transcriptName={null}
           />
         </>
       )}

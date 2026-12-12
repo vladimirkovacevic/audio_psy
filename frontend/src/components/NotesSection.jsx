@@ -14,6 +14,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
   const [newLabelIds, setNewLabelIds] = useState([])
   const [error, setError] = useState('')
   const [labels, setLabels] = useState([])
+  const [showLabelDropdown, setShowLabelDropdown] = useState(null) // noteId being edited for labels
 
   const fetchNotes = () => {
     setLoading(true)
@@ -294,8 +295,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
                       <button
                         onClick={(e) => {
                           e.stopPropagation()
-                          // Open a dropdown to toggle labels on this note
-                          // For now, toggle the first available label or open a menu
+                          // Toggle the first available label that's not on this note
                           const note = notes.find(n => n.id === noteId)
                           const availableLabels = labels.filter(l => !note.labels?.some(nl => nl.id === l.id))
                           if (availableLabels.length > 0) {
@@ -339,7 +339,6 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
                 type="checkbox"
                 checked={newLabelIds.length > 0}
                 className="rounded bg-dark-900 border-white/20 text-psy-blue focus:ring-psy-blue"
-                onChange={(e) => setNewLabelIds(e.target.checked ? labels.map(l => l.id) : [])}
               />
               {t('labels', lang)}
             </label>
