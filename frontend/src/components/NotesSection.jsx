@@ -309,7 +309,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
                       >
                         🏷️
                       </button>
-                      {showLabelDropdown === note.id && (
+                      {noteLabelDropdown === note.id && (
                         <div className="absolute mt-2 right-0 w-48 bg-dark-900 border border-white/5 rounded-lg p-2 shadow-lg z-50">
                           {labels.filter(l => !note.labels?.some(nl => nl.id === l.id)).map((label) => (
                             <button
