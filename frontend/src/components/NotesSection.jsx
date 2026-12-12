@@ -14,7 +14,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
   const [newLabelIds, setNewLabelIds] = useState([])
   const [error, setError] = useState('')
   const [labels, setLabels] = useState([])
-  const [showLabelDropdown, setShowLabelDropdown] = useState(null) // noteId being edited for labels
+  const [noteLabelDropdown, setNoteLabelDropdown] = useState(null)
 
   const fetchNotes = () => {
     setLoading(true)
@@ -190,6 +190,10 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
     }
   }
 
+  const handleToggleLabelDropdown = (noteId) => {
+    setNoteLabelDropdown(noteLabelDropdown === noteId ? null : noteId)
+  }
+
   return (
     <div className="glass-panel p-6 mb-8">
       <div className="flex items-center justify-between mb-4">
@@ -261,7 +265,10 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
                         {note.labels && note.labels.length > 0 && (
                           <span className="ml-2">
                             {note.labels.map((label) => (
-                              <LabelBadge key={label.id} label={label} onClick={() => handleToggleLabelOnNote(note.id, label.id)} />
+                              <LabelBadge key={label.id} label={label} onClick={(e) => {
+                                e.stopPropagation()
+                                handleToggleLabelOnNote(note.id, label.id)
+                              }} />
                             ))}
                           </span>
                         )}
@@ -295,18 +302,46 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
                       <button
                         onClick={(e) => {
                           e.stopPropagation()
-                          // Toggle the first available label that's not on this note
-                          const note = notes.find(n => n.id === noteId)
-                          const availableLabels = labels.filter(l => !note.labels?.some(nl => nl.id === l.id))
-                          if (availableLabels.length > 0) {
-                            handleToggleLabelOnNote(note.id, availableLabels[0].id)
-                          }
+                          setNoteLabelDropdown(note.id)
                         }}
                         className="text-slate-400 hover:text-psy-light"
                         title="Add label"
                       >
                         🏷️
                       </button>
+                      {showLabelDropdown === note.id && (
+                        <div className="absolute mt-2 right-0 w-48 bg-dark-900 border border-white/5 rounded-lg p-2 shadow-lg z-50">
+                          {labels.filter(l => !note.labels?.some(nl => nl.id === l.id)).map((label) => (
+                            <button
+                              key={label.id}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleToggleLabelOnNote(note.id, label.id)
+                                setNoteLabelDropdown(null)
+                              }}
+                              className="flex items-center gap-2 px-2 py-1 rounded text-sm hover:bg-white/10"
+                            >
+                              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: label.color }}></div>
+                              {label.name}
+                            </button>
+                          ))}
+                          {labels.filter(l => note.labels?.some(nl => nl.id === l.id)).map((label) => (
+                            <button
+                              key={label.id}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleToggleLabelOnNote(note.id, label.id)
+                                setNoteLabelDropdown(null)
+                              }}
+                              className="flex items-center gap-2 px-2 py-1 rounded text-xs hover:bg-white/10"
+                            >
+                              <span className="text-xs font-bold text-red-400">✕</span>
+                              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: label.color }}></div>
+                              {label.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -339,6 +374,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
                 type="checkbox"
                 checked={newLabelIds.length > 0}
                 className="rounded bg-dark-900 border-white/20 text-psy-blue focus:ring-psy-blue"
+                onChange={(e) => setNewLabelIds(e.target.checked ? labels.map(l => l.id) : [])}
               />
               {t('labels', lang)}
             </label>
