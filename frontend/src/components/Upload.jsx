@@ -120,27 +120,25 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
     }
   }, [startTime])
 
+  // While the server works there is no real progress to report (it is one request),
+  // so the bar follows an estimate based on past runs (~3 s per MB plus a few seconds).
+  // It eases towards 95% and only reaches 100% when the result actually arrives.
   useEffect(() => {
-    if (!processing || processTimerRef.current) return
+    if (!processing) return undefined
 
-    let progress = 20
-    processTimerRef.current = setInterval(() => {
-      progress += 15
-      if (progress >= 95) {
-        progress = 95
-        clearInterval(processTimerRef.current)
-        processTimerRef.current = null
-      }
-      setProcessProgress(progress)
-    }, 800)
+    const sizeMb = file ? file.size / (1024 * 1024) : 1
+    const expectedSeconds = 3 + 3 * sizeMb
+    const tau = expectedSeconds / 2.5
+    const began = Date.now()
 
-    return () => {
-      if (processTimerRef.current) {
-        clearInterval(processTimerRef.current)
-        processTimerRef.current = null
-      }
-    }
-  }, [processing])
+    setProcessProgress(0)
+    const timer = setInterval(() => {
+      const elapsed = (Date.now() - began) / 1000
+      setProcessProgress(Math.min(95, Math.round(95 * (1 - Math.exp(-elapsed / tau)))))
+    }, 500)
+
+    return () => clearInterval(timer)
+  }, [processing, file])
 
   const handleFileChange = (e) => {
     setFile(e.target.files[0])
@@ -189,12 +187,26 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
       }
     })
 
-    xhr.addEventListener('load', () => {
+    // Stay on the page and show what went wrong, ready for another try.
+    const failUpload = (message) => {
+      setUploading(false)
+      setProcessing(false)
+      setCompleted(false)
+      setUploadProgress(0)
+      setProcessProgress(0)
+      setStartTime(null)
+      setError(message)
+    }
+
+    // The whole file has been sent: from here on the server is transcribing it. The
+    // request's own 'load' event only fires once the server has answered.
+    xhr.upload.addEventListener('load', () => {
       setUploadProgress(100)
       setUploading(false)
       setProcessing(true)
-      setProcessProgress(20)
+    })
 
+    xhr.addEventListener('load', () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
           const data = JSON.parse(xhr.responseText)
@@ -208,42 +220,35 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
           setViewMode('transcript')
         } catch (parseErr) {
           console.error('Parse error:', parseErr)
-          setProcessing(false)
-          setCompleted(true)
-          setViewMode('transcript')
+          failUpload(t('uploadFailed', lang))
         }
       } else {
         console.error('Upload failed with status:', xhr.status, xhr.responseText)
-        setProcessing(false)
-        setCompleted(true)
-        setViewMode('transcript')
+        let detail = `HTTP ${xhr.status}`
+        try {
+          const body = JSON.parse(xhr.responseText)
+          if (typeof body.detail === 'string') detail = body.detail
+        } catch (e) {
+          // not JSON; keep the status code
+        }
+        failUpload(`${t('uploadFailed', lang)}: ${detail}`)
       }
     })
 
     xhr.addEventListener('error', () => {
-      setUploading(false)
-      setProcessing(false)
-      setCompleted(true)
-      setUploadProgress(0)
-      setProcessProgress(0)
-      setViewMode('transcript')
       console.error('Network error during upload')
+      failUpload(t('networkError', lang))
     })
 
     xhr.addEventListener('abort', () => {
-      setUploading(false)
-      setProcessing(false)
-      setCompleted(true)
-      setUploadProgress(0)
-      setProcessProgress(0)
-      setViewMode('transcript')
+      failUpload(null)
     })
 
     xhr.open('POST', `${backendUrl}/api/process`, true)
     xhr.setRequestHeader('Authorization', getAuthHeader())
 
     xhr.send(formData)
-  }, [file, backendUrl, summarySettings, withSummary])
+  }, [file, backendUrl, summarySettings, withSummary, lang])
 
   // Generates the summary for a stored transcript. The server saves it, so it is
   // still there next time the transcript is opened. Resolves to true on success.
@@ -501,7 +506,18 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
             />
           </div>
 
-          <div className="glass-panel p-4 sm:p-6">
+          <NotesSection
+            labels={labels}
+            onCreateLabel={createLabel}
+            onDeleteLabel={deleteLabel}
+            user={user}
+            backendUrl={backendUrl}
+            lang={lang}
+            transcriptId={selectedTranscript.id}
+            transcriptName={selectedTranscript.custom_name || selectedTranscript.filename}
+          />
+
+          <div className="glass-panel p-4 sm:p-6 mb-8">
             <h3 className="text-sm font-medium text-slate-400 mb-3 uppercase tracking-wider">{t('sessionInfo', lang)}</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
               <div className="flex items-center gap-2">
@@ -555,17 +571,6 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
               </div>
             </div>
           </div>
-
-          <NotesSection
-            labels={labels}
-            onCreateLabel={createLabel}
-            onDeleteLabel={deleteLabel}
-            user={user}
-            backendUrl={backendUrl}
-            lang={lang}
-            transcriptId={selectedTranscript.id}
-            transcriptName={selectedTranscript.custom_name || selectedTranscript.filename}
-          />
         </>
       )}
 
@@ -635,10 +640,11 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
                       </div>
                       <div className="w-full bg-dark-800 rounded-full h-2">
                         <div
-                          className="bg-psy-blue h-2 rounded-full transition-all duration-100 animate-pulse"
+                          className="bg-psy-blue h-2 rounded-full transition-all duration-500 animate-pulse"
                           style={{ width: `${processProgress}%` }}
                         />
                       </div>
+                      <p className="text-xs text-slate-500">{t('processingHint', lang)}</p>
                     </div>
                   )}
                   {completed && (
@@ -660,6 +666,12 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
                       </div>
                     </div>
                   )}
+                </div>
+              )}
+
+              {error && (
+                <div className="bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-lg text-sm">
+                  {error}
                 </div>
               )}
 
