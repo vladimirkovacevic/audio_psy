@@ -10,7 +10,7 @@ const labelStyle = (color) => ({
   color,
 })
 
-export default function HistoryList({ transcripts, onSelect, onRename, onDelete, searchQuery, setSearchQuery, lang, backendUrl, labels, setLabels, selectedLabel, setSelectedLabel }) {
+export default function HistoryList({ transcripts, onSelect, onRename, onDelete, searchQuery, setSearchQuery, lang, labels, onAddLabel, onRemoveLabel, selectedLabel, setSelectedLabel }) {
   const [editingId, setEditingId] = useState(null)
   const [editName, setEditName] = useState('')
   const [addingLabelToTranscript, setAddingLabelToTranscript] = useState(null)
@@ -43,43 +43,14 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
   }
 
   const handleAddLabelToTranscript = async (transcriptId, labelId) => {
-    try {
-      const response = await fetch(`${backendUrl}/api/labels/${labelId}/transcripts/${transcriptId}`, {
-        method: 'POST',
-        headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
-        },
-      })
-      if (response.ok) {
-        setTranscripts(prev => prev.map(t => {
-          if (t.id === transcriptId) {
-            return { ...t, labels: [...(t.labels || []), labels.find(l => l.id === labelId)] }
-          }
-          return t
-        }))
-        setAddingLabelToTranscript(null)
-      }
-    } catch (e) {
-      console.error('Failed to add label to transcript', e)
-    }
-  }
-
-  const handleRemoveLabelFromTranscript = async (transcriptId, labelId) => {
-    try {
-      await fetch(`${backendUrl}/api/labels/${labelId}/transcripts/${transcriptId}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: 'Basic ' + btoa('kat' + ':' + 'Individuacij4'),
-        },
-      })
-      setTranscripts(prev => prev.map(t => {
-        if (t.id === transcriptId) {
-          return { ...t, labels: (t.labels || []).filter(l => l.id !== labelId) }
-        }
-        return t
-      }))
-    } catch (e) {
-      console.error('Failed to remove label from transcript', e)
+    const label = labels.find(l => l.id === labelId)
+    if (!label) return
+    // onAddLabel resolves to true on success, otherwise to a description of the error.
+    const result = await onAddLabel(transcriptId, label)
+    if (result === true) {
+      setAddingLabelToTranscript(null)
+    } else {
+      alert(`${t('labelActionFailed', lang)}${typeof result === 'string' && result ? `: ${result}` : ''}`)
     }
   }
 
@@ -167,7 +138,7 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                       </div>
                       <div className="flex flex-wrap items-center gap-2 mt-1">
                         {tItem.labels?.map((label) => (
-                          <LabelBadge key={label.id} label={label} />
+                          <LabelBadge key={label.id} label={label} onRemove={() => onRemoveLabel(tItem.id, label.id)} />
                         ))}
                         {showLabelDropdown && (
                           <div className="flex items-center gap-1">
@@ -179,12 +150,15 @@ export default function HistoryList({ transcripts, onSelect, onRename, onDelete,
                                 <button
                                   key={label.id}
                                   onClick={(e) => { e.stopPropagation(); handleAddLabelToTranscript(tItem.id, label.id) }}
-                                  className={`px-2 py-1 rounded text-xs font-medium border transition-all ${newLabelIds.includes(label.id) ? 'bg-white/20 border-white text-white' : 'hover:brightness-125'}`}
-                                  style={{ backgroundColor: newLabelIds.includes(label.id) ? undefined : label.color + '15', borderColor: newLabelIds.includes(label.id) ? undefined : label.color + '40', color: newLabelIds.includes(label.id) ? 'white' : label.color }}
+                                  className="px-2 py-1 rounded text-xs font-medium border transition-all hover:brightness-125"
+                                  style={labelStyle(label.color)}
                                 >
                                   {label.name}
                                 </button>
                               ))}
+                              {labels.every(l => tItem.labels?.some(tl => tl.id === l.id)) && (
+                                <span className="text-xs text-slate-500">{t('noLabelsAvailable', lang)}</span>
+                              )}
                             </div>
                           </div>
                         )}

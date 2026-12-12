@@ -526,6 +526,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
           </div>
 
           <NotesSection
+            labels={labels}
             user={user}
             backendUrl={backendUrl}
             lang={lang}
@@ -655,6 +656,7 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
           />
 
           <NotesSection
+            labels={labels}
             user={user}
             backendUrl={backendUrl}
             lang={lang}

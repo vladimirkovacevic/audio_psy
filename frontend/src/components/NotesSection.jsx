@@ -3,7 +3,7 @@ import { t } from '../i18n'
 import { authHeaders } from '../auth'
 import LabelBadge from './LabelBadge'
 
-export default function NotesSection({ user, backendUrl, lang, transcriptId, transcriptName }) {
+export default function NotesSection({ user, backendUrl, lang, transcriptId, transcriptName, labels = [] }) {
   const [notes, setNotes] = useState([])
   const [loading, setLoading] = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -13,7 +13,6 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
   const [newContent, setNewContent] = useState('')
   const [newLabelIds, setNewLabelIds] = useState([])
   const [error, setError] = useState('')
-  const [labels, setLabels] = useState([])
   const [noteLabelDropdown, setNoteLabelDropdown] = useState(null) // noteId being edited for labels
 
   const fetchNotes = () => {
@@ -36,19 +35,8 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
       .finally(() => setLoading(false))
   }
 
-  const fetchLabels = () => {
-    fetch(`${backendUrl}/api/labels`, {
-      headers: { ...authHeaders() },
-    })
-      .then(async (res) => {
-        if (res.ok) setLabels(await res.json())
-      })
-      .catch(() => {})
-  }
-
   useEffect(() => {
     fetchNotes()
-    fetchLabels()
   }, [backendUrl, transcriptId])
 
   const handleSaveNote = async (e) => {
@@ -64,14 +52,22 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
       const responseText = await response.text()
       if (response.ok) {
         const data = JSON.parse(responseText)
-        if (newLabelIds.length > 0) {
-          for (const labelId of newLabelIds) {
-            await fetch(`${backendUrl}/api/labels/${labelId}/notes/${data.id}`, {
+        // The create endpoint doesn't return labels, so attach the selected ones and
+        // add the ones that succeeded to the note we show.
+        const attached = []
+        for (const labelId of newLabelIds) {
+          try {
+            const res = await fetch(`${backendUrl}/api/labels/${labelId}/notes/${data.id}`, {
               method: 'POST', headers: { ...authHeaders() },
             })
+            const label = labels.find(l => l.id === labelId)
+            if (res.ok && label) attached.push(label)
+          } catch (e) {
+            console.error('Failed to attach label to note', e)
           }
         }
-        setNotes([data, ...notes])
+        if (attached.length < newLabelIds.length) setError(t('labelActionFailed', lang))
+        setNotes([{ ...data, labels: attached }, ...notes])
         setNewTitle('')
         setNewContent('')
         setNewLabelIds([])
@@ -140,7 +136,6 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
           <span className="text-psy-light">📝</span>
           <h3 className="font-semibold text-white">{t('personalNotes', lang)}</h3>
         </div>
-        <button onClick={() => fetchLabels()} className="text-xs font-medium text-psy-blue hover:text-psy-light bg-psy-blue/10 px-2 py-1 rounded border border-psy-blue/20">↻</button>
       </div>
 
       {error && <div className="bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-lg text-sm mb-4">{error}</div>}
@@ -197,7 +192,7 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
                             <button
                               key={label.id}
                               onClick={(e) => { e.stopPropagation(); handleToggleLabelOnNote(note.id, label.id); setNoteLabelDropdown(null) }}
-                              className={`flex items-center gap-2 px-3 py-2 rounded hover:bg-white/10 ${newLabelIds.includes(label.id) ? 'bg-white/20 border-white text-white' : 'text-white'}`}
+                              className="flex items-center gap-2 px-3 py-2 rounded hover:bg-white/10 text-white"
                             >
                               <div className="w-3 h-3 rounded-full" style={{ backgroundColor: label.color }}></div>
                               {label.name}
@@ -223,26 +218,25 @@ export default function NotesSection({ user, backendUrl, lang, transcriptId, tra
         <form onSubmit={handleSaveNote} className="space-y-3">
           <input type="text" placeholder={t('noteTitle', lang)} className="input-field text-sm" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
           <textarea placeholder={t('writeNotes', lang)} className="input-field text-sm min-h-[80px]" value={newContent} onChange={(e) => setNewContent(e.target.value)} />
-          <div className="flex items-center gap-3">
-            <label className="text-xs text-slate-400 cursor-pointer flex items-center gap-1">
-              <input type="checkbox" checked={newLabelIds.length > 0} className="rounded bg-dark-900 border-white/20 text-psy-blue focus:ring-psy-blue" onChange={(e) => setNewLabelIds(e.target.checked ? labels.map(l => l.id) : [])} />
-              {t('labels', lang)}
-            </label>
-            {labels.length > 0 && (
-              <div className="flex flex-wrap gap-1">
-                {labels.map((label) => (
+          {labels.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {labels.map((label) => {
+                const selected = newLabelIds.includes(label.id)
+                return (
                   <button
                     key={label.id}
+                    type="button"
                     onClick={() => toggleLabel(label.id)}
-                    className={`px-2 py-1 rounded text-xs font-medium border transition-all ${newLabelIds.includes(label.id) ? 'bg-white/20 border-white text-white' : 'hover:brightness-125'}`}
-                    style={newLabelIds.includes(label.id) ? undefined : { backgroundColor: label.color + '15', borderColor: label.color + '40', color: label.color }}
+                    aria-pressed={selected}
+                    className={selected ? 'px-2 py-1 rounded text-xs font-medium border transition-all bg-white/20 border-white text-white' : 'px-2 py-1 rounded text-xs font-medium border transition-all hover:brightness-125'}
+                    style={selected ? undefined : { backgroundColor: label.color + '15', borderColor: label.color + '40', color: label.color }}
                   >
-                    {label.name}
+                    {selected ? '✓ ' : ''}{label.name}
                   </button>
-                ))}
-              </div>
-            )}
-          </div>
+                )
+              })}
+            </div>
+          )}
           <button type="submit" className="btn-primary w-auto px-6">{t('saveNote', lang)}</button>
         </form>
       </div>
