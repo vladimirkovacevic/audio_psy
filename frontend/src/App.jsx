@@ -14,34 +14,53 @@ export default function App() {
 
   // Check for saved login, language, and settings on app load
   useEffect(() => {
-    const savedUser = getSavedUser()
-    const savedLang = localStorage.getItem('audio_psy_lang')
-    const savedSettings = localStorage.getItem('audio_psy_settings')
-    if (savedUser && hasAuth()) {
-      setUser(savedUser)
-      setView('app')
-    } else {
-      // Older sessions stored only the username; require a fresh login.
-      clearAuth()
-    }
-    if (savedLang) {
-      setLang(savedLang)
-    }
-    if (savedSettings) {
-      setSummarySettings(JSON.parse(savedSettings))
-    } else {
-      // Default: GIRP format
-      setSummarySettings({
-        format: 'girp',
-        useCustom: false,
-        sections: [
-          { title: 'Goals', description: 'Client goals - short-term and long-term' },
-          { title: 'Intervention', description: 'Therapeutic interventions used' },
-          { title: 'Response', description: 'Client response to interventions' },
-          { title: 'Plan', description: 'Plan for next steps and follow-up' },
-        ],
-        instructions: null,
-      })
+    try {
+      const savedUser = getSavedUser()
+      const savedLang = localStorage.getItem('audio_psy_lang')
+      const savedSettings = localStorage.getItem('audio_psy_settings')
+      if (savedUser && hasAuth()) {
+        setUser(savedUser)
+        setView('app')
+      } else {
+        // Older sessions stored only the username; require a fresh login.
+        clearAuth()
+      }
+      if (savedLang) {
+        setLang(savedLang)
+      }
+      if (savedSettings) {
+        try {
+          setSummarySettings(JSON.parse(savedSettings))
+        } catch (e) {
+          console.error('Failed to parse saved settings:', e)
+          setSummarySettings({
+            format: 'girp',
+            useCustom: false,
+            sections: [
+              { title: 'Goals', description: 'Client goals - short-term and long-term' },
+              { title: 'Intervention', description: 'Therapeutic interventions used' },
+              { title: 'Response', description: 'Client response to interventions' },
+              { title: 'Plan', description: 'Plan for next steps and follow-up' },
+            ],
+            instructions: null,
+          })
+        }
+      } else {
+        // Default: GIRP format
+        setSummarySettings({
+          format: 'girp',
+          useCustom: false,
+          sections: [
+            { title: 'Goals', description: 'Client goals - short-term and long-term' },
+            { title: 'Intervention', description: 'Therapeutic interventions used' },
+            { title: 'Response', description: 'Client response to interventions' },
+            { title: 'Plan', description: 'Plan for next steps and follow-up' },
+          ],
+          instructions: null,
+        })
+      }
+    } catch (e) {
+      console.error('Failed to initialize app:', e)
     }
     setInitialized(true)
   }, [])
