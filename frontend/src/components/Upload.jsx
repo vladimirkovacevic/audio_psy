@@ -584,12 +584,13 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
                 </label>
                 <span className="text-xs text-slate-500">{t('supportedFormats', lang)}</span>
               </div>
-              <div className="relative">
+              <div className="flex items-center gap-3">
+              <div className="relative flex-1 min-w-0">
                 <input
                   type="file"
                   accept="audio/*"
                   onChange={handleFileChange}
-                  className="block w-full text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-psy-blue file:text-white hover:file:bg-psy-blue cursor-pointer"
+                  className="block w-full min-w-0 text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-psy-blue file:text-white hover:file:bg-psy-blue cursor-pointer"
                 />
                 {file && (
                   <div className="absolute inset-0 flex items-center pl-4 pointer-events-none">
@@ -605,16 +606,17 @@ export default function Upload({ user, backendUrl, onLogout, lang, onChangeLang,
                 )}
               </div>
 
-              <label className="flex items-start gap-3 py-1 cursor-pointer select-none">
+              <label className="flex items-center gap-2 shrink-0 max-w-[9rem] sm:max-w-none cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={withSummary}
                   onChange={(e) => setWithSummary(e.target.checked)}
                   disabled={uploading || processing}
-                  className="mt-0.5 w-5 h-5 shrink-0 accent-psy-blue"
+                  className="w-5 h-5 shrink-0 accent-psy-blue"
                 />
-                <span className="text-sm text-slate-300">{t('generateSummaryOption', lang)}</span>
+                <span className="text-xs sm:text-sm leading-tight text-slate-300">{t('generateSummaryOption', lang)}</span>
               </label>
+              </div>
 
               {(uploading || processing || completed) && startTime && (
                 <div className="bg-dark-900 rounded-xl p-4 border border-white/5">
