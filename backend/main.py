@@ -51,18 +51,22 @@ BELGRADE_TZ = ZoneInfo("Europe/Belgrade")
 
 security = HTTPBasic()
 
-# Credentials come from the environment (APP_USERNAME / APP_PASSWORD).
-# The fallback keeps existing deployments working until the env vars are set.
-USERNAME = os.getenv("APP_USERNAME") or "kat"
-PASSWORD = os.getenv("APP_PASSWORD") or "Individuacij4"
-if not os.getenv("APP_USERNAME") or not os.getenv("APP_PASSWORD"):
-    logging.warning("APP_USERNAME/APP_PASSWORD not set; using built-in default credentials")
-
+# Users are stored in the SQLite database table "users".
+# Seed default users if table is empty (first run).
+# Default users: kat / Individuacij4 , vla / 0bozenje
 
 def authenticate(credentials: HTTPBasicCredentials = Depends(security)):
-    correct_username = secrets.compare_digest(credentials.username.encode(), USERNAME.encode())
-    correct_password = secrets.compare_digest(credentials.password.encode(), PASSWORD.encode())
-    if not (correct_username and correct_password):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT password_hash FROM users WHERE username = ?", (credentials.username,))
+    row = c.fetchone()
+    conn.close()
+    if row:
+        stored_hash = row[0]
+        correct_password = secrets.compare_digest(credentials.password.encode(), stored_hash.encode())
+    else:
+        correct_password = False
+    if not correct_password:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password",
